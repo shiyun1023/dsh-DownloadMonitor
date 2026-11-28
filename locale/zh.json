@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "下载监控",
-    "description": "【AI 生成】实时显示 DeepSeek Harness 进程树与整机的下载速度、活动连接和已接收字节量。Linux/Arch 版通过 /proc 与 ss 提供逐连接速度；Windows 版通过 PowerShell 提供准确整机速度、连接列表与近似的 DSH 进程树速度（普通权限无逐进程网络计数）。悬浮卡片可拖动、可常驻并记忆位置；右侧边栏「下载监控」标签页提供完整明细与显示设置。采样完全本地进行：不发起下载、不向外发送数据。",
+    "description": "【AI 生成】实时显示 DeepSeek Harness 进程树与整机的下载速度、活动连接和已接收字节量。Linux/Arch 版通过 /proc 与 ss 提供逐连接速度；Windows 版通过 PowerShell 提供准确的整机速度与连接列表（普通权限无法逐进程统计网络字节，连接列表可过滤为仅 DSH 连接）。悬浮卡片可拖动、可常驻并记忆位置；右侧边栏「下载监控」标签页提供完整明细与显示设置。采样完全本地进行：不发起下载、不向外发送数据。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

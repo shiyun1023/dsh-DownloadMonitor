@@ -62,7 +62,7 @@ test('parsePowerShellFrame rejects malformed input', () => {
   assert.equal(parsePowerShellFrame('[]'), null)
 })
 
-test('Windows sampler computes machine speed, approximate tree speed and tasks', () => {
+test('Windows sampler reports machine speed, connections and no tree speed', () => {
   const child = fakeChild()
   const sampler = createWindowsSampler({
     spawn: () => child,
@@ -70,10 +70,10 @@ test('Windows sampler computes machine speed, approximate tree speed and tasks',
   })
   const base = Date.now()
   const procs = [
-    { pid: 1, ppid: 0, name: 'System', read: 0 },
-    { pid: 100, ppid: 1, name: 'electron.exe', read: 0 },
-    { pid: process.pid, ppid: 100, name: 'dsh-host.exe', read: 5000 },
-    { pid: 4242, ppid: process.pid, name: 'curl.exe', read: 1000 },
+    { pid: 1, ppid: 0, name: 'System' },
+    { pid: 100, ppid: 1, name: 'electron.exe' },
+    { pid: process.pid, ppid: 100, name: 'dsh-host.exe' },
+    { pid: 4242, ppid: process.pid, name: 'curl.exe' },
   ]
   const external = (pid) => ({
     localAddress: '10.0.0.2',
@@ -98,22 +98,26 @@ test('Windows sampler computes machine speed, approximate tree speed and tasks',
     t: base + 3000,
     adapters: [{ name: 'Ethernet', description: 'Intel', rx: 300000 }],
     conns: [external(4242)],
-    procs: procs.map((entry) => (entry.pid === 4242 ? { ...entry, read: 3000 } : entry)),
+    procs,
   })
   const snapshot = sampler.snapshot()
   assert.equal(snapshot.platform, 'win32')
-  assert.equal(snapshot.support.tree, true)
-  assert.equal(snapshot.support.treeApprox, true)
+  assert.equal(snapshot.support.tree, false)
   assert.equal(snapshot.support.perConnectionBytes, false)
   assert.equal(snapshot.system.bps, 50000)
-  assert.equal(snapshot.tree.approx, true)
-  assert.ok(snapshot.tree.bps > 0)
+  assert.equal(snapshot.tree.bps, null)
+  assert.equal(snapshot.tree.supported, false)
+  assert.equal(snapshot.tree.approx, false)
   assert.equal(snapshot.tree.processes, 3)
   assert.equal(snapshot.tasks.length, 2)
-  assert.equal(snapshot.tasks[0].tree, true)
-  assert.equal(snapshot.tasks[0].proc, 'curl.exe')
-  assert.equal(snapshot.tasks[0].bps, null)
-  assert.equal(snapshot.tasks[1].internal, true)
+  const childTask = snapshot.tasks.find((task) => task.pid === 4242)
+  assert.ok(childTask !== undefined)
+  assert.equal(childTask.tree, true)
+  assert.equal(childTask.proc, 'curl.exe')
+  assert.equal(childTask.bps, null)
+  const hostTask = snapshot.tasks.find((task) => task.pid === process.pid)
+  assert.ok(hostTask !== undefined)
+  assert.equal(hostTask.internal, true)
   sampler.dispose()
 })
 

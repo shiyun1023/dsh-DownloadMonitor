@@ -55,9 +55,9 @@ try {
   assert.ok(ready, 'sampler produced fewer than 3 frames')
   const warm = sampler.snapshot()
   assert.equal(warm.platform, 'win32')
-  assert.equal(warm.support.tree, true)
-  assert.equal(warm.support.treeApprox, true)
+  assert.equal(warm.support.tree, false)
   assert.equal(warm.support.perConnectionBytes, false)
+  assert.equal(warm.tree.bps, null)
   assert.equal(warm.backend.ok, true, `PowerShell sampler unavailable: ${warm.error}`)
   assert.ok(warm.system.interfaces.length > 0, 'no physical adapters detected')
   assert.ok(warm.tree.processes > 0, 'process tree is empty (Win32_Process unavailable?)')
@@ -104,10 +104,11 @@ try {
   console.log('during download:', JSON.stringify(summary, null, 2))
 
   assert.ok(peakSystem > 200_000, `machine speed did not rise during the download (peak ${peakSystem} B/s, stderr: ${summary.downloaderStderr})`)
-  assert.ok(during.tree.approx === true)
+  assert.equal(during.tree.bps, null, 'Windows must not report a tree speed')
+  assert.equal(during.tree.approx, false)
   assert.ok(
-    peakTree > baselineTree + 32_000,
-    `approximate tree speed did not rise (baseline ${baselineTree}, peak ${peakTree}); process I/O counters may not include network reads`,
+    peakTree === 0,
+    `tree history must stay flat without per-process byte counters (got ${peakTree})`,
   )
   assert.ok(childTask !== undefined, 'downloader child process did not appear in the connection list')
   assert.equal(childTask.tree, true, 'downloader was not attributed to the DSH tree')

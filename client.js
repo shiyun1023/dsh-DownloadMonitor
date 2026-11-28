@@ -25,6 +25,7 @@ window.__ModuleLoader__.load({
       autoShow: true,
       alwaysShow: false,
       scope: 'both',
+      connectionFilter: 'dsh',
       position: 'center',
       customPosition: null,
       thresholdKBps: 128,
@@ -89,6 +90,9 @@ window.__ModuleLoader__.load({
         'scope.both': '两者',
         'panel.systemTotal': '整机累计接收',
         'settings.scope': '监控范围',
+        'settings.connectionFilter': '连接过滤',
+        'filter.dsh': '仅 DSH 连接',
+        'filter.all': '全部连接',
         'task.process': '进程',
         'task.remote': '远端',
         'task.speed': '速度',
@@ -100,7 +104,7 @@ window.__ModuleLoader__.load({
         'panel.approx': '（近似值）',
         'panel.treeUnsupported': '不可用',
         'panel.windowsNote':
-          'Windows 版「DSH 进程树」速度为近似值：基于进程 I/O 读计数估算（含文件 I/O，只统计当前有活跃 TCP 连接的进程），逐连接速度不可用；「整机」速度准确。',
+          'Windows 普通权限没有逐进程网络字节计数，因此不提供 DSH 进程树速度与逐连接速度；「整机」速度是准确的。活动连接可切换为「仅 DSH 连接」或「全部连接」。',
         'panel.resetConfirm': '再点一次确认恢复默认',
         'panel.downloading': '下载中',
         'panel.idle': '空闲',
@@ -183,6 +187,9 @@ window.__ModuleLoader__.load({
         'scope.both': 'Both',
         'panel.systemTotal': 'Machine received',
         'settings.scope': 'Scope',
+        'settings.connectionFilter': 'Connection filter',
+        'filter.dsh': 'DSH connections only',
+        'filter.all': 'All connections',
         'task.process': 'Process',
         'task.remote': 'Remote',
         'task.speed': 'Speed',
@@ -194,7 +201,7 @@ window.__ModuleLoader__.load({
         'panel.approx': ' (approximate)',
         'panel.treeUnsupported': 'Unavailable',
         'panel.windowsNote':
-          'On Windows the DSH tree speed is approximate: it is estimated from per-process I/O read counters (including file I/O, only for processes with an active TCP connection). Per-connection speed is unavailable; the machine-wide speed is accurate.',
+          'Windows exposes no unprivileged per-process network byte counters, so neither DSH tree speed nor per-connection speed is available; the machine-wide speed is accurate. The connection list can be filtered to DSH connections only.',
         'panel.resetConfirm': 'Click again to restore defaults',
         'panel.downloading': 'Downloading',
         'panel.idle': 'Idle',
@@ -941,6 +948,21 @@ window.__ModuleLoader__.load({
               }),
             )
           : null,
+        !scopeSupported
+          ? h(
+              Field,
+              { label: t('settings.connectionFilter') },
+              h(Segmented, {
+                label: t('settings.connectionFilter'),
+                value: settings.connectionFilter === 'all' ? 'all' : 'dsh',
+                options: [
+                  { value: 'dsh', label: t('filter.dsh') },
+                  { value: 'all', label: t('filter.all') },
+                ],
+                onChange: (value) => update({ connectionFilter: value }),
+              }),
+            )
+          : null,
         compact
           ? null
           : h(RangeRow, {
@@ -1211,7 +1233,7 @@ window.__ModuleLoader__.load({
       if (state.visible !== true || (state.panelOpen === true && settings.alwaysShow !== true)) return null
       const snapshot = state.snapshot
       const supported = treeSupported(snapshot)
-      const taskScope = supported ? settings.scope : 'system'
+      const taskScope = supported ? settings.scope : settings.connectionFilter === 'all' ? 'system' : 'dsh'
       const speed = speedOf(snapshot, settings.scope)
       const treeSpeed = snapshot === null ? null : snapshot.tree.bps
       const systemSpeed = snapshot === null ? 0 : snapshot.system.bps
@@ -1444,7 +1466,7 @@ window.__ModuleLoader__.load({
       const snapshot = state.snapshot
       const settings = state.settings
       const supported = treeSupported(snapshot)
-      const taskScope = supported ? settings.scope : 'system'
+      const taskScope = supported ? settings.scope : settings.connectionFilter === 'all' ? 'system' : 'dsh'
       const speed = speedOf(snapshot, settings.scope)
       const tasks = tasksOf(snapshot, taskScope, settings).slice(0, 40)
       const maxBps = Math.max(1, ...tasks.map((task) => task.bps))
@@ -1636,6 +1658,17 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'dlm-card-section' },
           h('p', { className: 'dlm-section-title' }, t('panel.tasks')),
+          !supported
+            ? h(Segmented, {
+                label: t('settings.connectionFilter'),
+                value: settings.connectionFilter === 'all' ? 'all' : 'dsh',
+                options: [
+                  { value: 'dsh', label: t('filter.dsh') },
+                  { value: 'all', label: t('filter.all') },
+                ],
+                onChange: (value) => store.updateSettings({ connectionFilter: value }),
+              })
+            : null,
           tasks.length === 0
             ? h('p', { className: 'dlm-section-note' }, t('panel.noTasks'))
             : h(
