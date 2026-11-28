@@ -362,7 +362,7 @@ Windows 版已由用户在真机测试并反馈，本版修复后建议按下列
 | 检查 | 环境 | 结果 |
 |---|---|---|
 | 单元测试（4 个用例） | 任意平台 `node --test test/platform.test.mjs` | ✅ 通过 |
-| Windows 采样器冒烟 | GitHub Actions `windows-latest`（真实 Windows Server + PowerShell 5.1） | ✅ 通过（基础 run [`46098942820`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46098942820)、真实下载 run [`46099279801`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099279801)） |
+| Windows 采样器冒烟 | GitHub Actions `windows-latest`（真实 Windows Server + PowerShell 5.1） | ✅ 通过（基础 run [`46098942820`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46098942820)、真实下载 run [`46099279801`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099279801)、v1.3.0 run [`46099605494`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099605494)） |
 | Linux 实机运行 | Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ 通过（卡片/面板/下载场景截图） |
 | Windows 完整 DSH 界面 | — | ⚠️ 未验证（UI 与 Linux 共用同一套 Client 代码；Windows CI 覆盖采样器与 Host/Node 契约） |
 
