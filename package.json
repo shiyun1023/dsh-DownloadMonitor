@@ -1,8 +1,8 @@
 {
   "name": "dsh-download-monitor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "(AI-generated) Download speed and connection monitor for DeepSeek Harness: Linux/Arch sampler via /proc + ss, Windows sampler via PowerShell, floating card and right-sidebar panel.",
+  "description": "(AI-generated) Download speed and connection monitor for DeepSeek Harness: Linux/Arch (/proc + ss) and Windows (PowerShell; approximate DSH tree speed) with draggable resident card and right-sidebar panel.",
   "type": "module",
   "exports": {
     ".": "./index.js",

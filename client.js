@@ -100,7 +100,7 @@ window.__ModuleLoader__.load({
         'panel.approx': '（近似值）',
         'panel.treeUnsupported': '不可用',
         'panel.windowsNote':
-          'Windows 版无法在普通权限下按进程统计网络字节：不提供「进程树速度」，连接列表也不含逐连接速度；整机速度与连接数仍然准确。',
+          'Windows 版「DSH 进程树」速度为近似值：基于进程 I/O 读计数估算（含文件 I/O，只统计当前有活跃 TCP 连接的进程），逐连接速度不可用；「整机」速度准确。',
         'panel.resetConfirm': '再点一次确认恢复默认',
         'panel.downloading': '下载中',
         'panel.idle': '空闲',
@@ -194,7 +194,7 @@ window.__ModuleLoader__.load({
         'panel.approx': ' (approximate)',
         'panel.treeUnsupported': 'Unavailable',
         'panel.windowsNote':
-          'Windows exposes no unprivileged per-process network byte counters: the tree speed is unavailable and connection rows carry no per-connection speed. Machine speed and connection counts stay accurate.',
+          'On Windows the DSH tree speed is approximate: it is estimated from per-process I/O read counters (including file I/O, only for processes with an active TCP connection). Per-connection speed is unavailable; the machine-wide speed is accurate.',
         'panel.resetConfirm': 'Click again to restore defaults',
         'panel.downloading': 'Downloading',
         'panel.idle': 'Idle',
@@ -334,7 +334,7 @@ window.__ModuleLoader__.load({
         snapshot: null,
         error: null,
         settings,
-        visible: false,
+        visible: settings.alwaysShow === true && settings.enabled !== false,
         hovered: false,
         dismissed: false,
         panelOpen: false,
@@ -438,7 +438,12 @@ window.__ModuleLoader__.load({
           try {
             await refresh()
           } catch (error) {
-            patch({ error: String(error?.message ?? error) })
+            patch({
+              error: String(error?.message ?? error),
+              ...(state.settings.alwaysShow === true && state.settings.enabled !== false
+                ? { visible: true }
+                : {}),
+            })
           }
         }
         schedule(state.settings.pollMs)
@@ -496,6 +501,10 @@ window.__ModuleLoader__.load({
           saveSettings(settings)
           const next = { ...state, settings }
           if (fields.enabled === false) next.visible = false
+          if (fields.alwaysShow === true) {
+            next.dismissed = false
+            next.visible = next.enabled === true
+          }
           publish(next)
         },
         resetSettings() {
@@ -1199,7 +1208,7 @@ window.__ModuleLoader__.load({
         window.addEventListener('pointercancel', onEnd)
       }
 
-      if (state.visible !== true || state.panelOpen === true) return null
+      if (state.visible !== true || (state.panelOpen === true && settings.alwaysShow !== true)) return null
       const snapshot = state.snapshot
       const supported = treeSupported(snapshot)
       const taskScope = supported ? settings.scope : 'system'
@@ -1313,7 +1322,7 @@ window.__ModuleLoader__.load({
                     { className: 'dlm-sub' },
                     hasData
                       ? supported
-                        ? `${t('card.tree')} ${formatSpeed(treeSpeed, settings.units)}${
+                        ? `${t('card.tree')}${snapshot?.tree?.approx ? t('panel.approx') : ''} ${formatSpeed(treeSpeed, settings.units)}${
                             settings.showSystemSpeed
                               ? ` · ${t('card.system')} ${formatSpeed(systemSpeed, settings.units)}`
                               : ''
@@ -1560,7 +1569,7 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'dlm-banner' }, `${t('panel.hostUnavailable')} (${state.error})`)
           : null,
         ssUnavailable ? h('div', { className: 'dlm-banner' }, t('panel.ssUnavailable')) : null,
-        snapshot !== null && !supported
+        snapshot !== null && snapshot.support?.treeApprox === true
           ? h('div', { className: 'dlm-banner' }, t('panel.windowsNote'))
           : null,
         snapshot !== null && state.error !== null
@@ -1585,14 +1594,12 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dlm-stat' },
-            h('dt', null, t('panel.treeSpeed')),
             h(
-              'dd',
+              'dt',
               null,
-              supported
-                ? formatSpeed(snapshot?.tree?.bps ?? 0, settings.units)
-                : t('panel.treeUnsupported'),
+              `${t('panel.treeSpeed')}${snapshot?.tree?.approx ? t('panel.approx') : ''}`,
             ),
+            h('dd', null, formatSpeed(snapshot?.tree?.bps ?? 0, settings.units)),
           ),
           h(
             'div',
@@ -1724,6 +1731,7 @@ window.__ModuleLoader__.load({
           ctx.sidebarRightTabs.register({
             id: TAB_ID,
             kind: TAB_KIND,
+            keepMounted: true,
             title: () => t('panel.title'),
             guide: [
               {
