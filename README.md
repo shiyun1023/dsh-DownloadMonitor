@@ -1,6 +1,6 @@
 # dsh-DownloadMonitor
 
-[![AI-GENERATED](https://img.shields.io/badge/Project-AI--generated-8b5cf6)](#ai-生成声明) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![AI-GENERATED](https://img.shields.io/badge/Project-AI--generated-8b5cf6)](#ai-生成声明) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Windows smoke](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/workflows/windows-smoke.yml/badge.svg)](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/workflows/windows-smoke.yml)
 
 仓库：<https://github.com/shiyun1023/dsh-DownloadMonitor>
 
@@ -40,7 +40,7 @@ DeepSeek Harness（DSH）的下载监控插件：在界面右侧实时显示下�
 | 逐连接已接收字节 / 速度 | ✅ | ❌（仅连接列表：进程、远端、状态） |
 | 连接列表 | ✅ | ✅ |
 | 悬浮卡片 / 侧边栏面板 / 设置 | ✅ | ✅ |
-| 运行验证 | ✅ Arch Linux + DSH Desktop 0.2.3-alpha.2 | ⚠️ 已由用户在 Windows 真机测试并反馈；本版据此修复了「常驻」与「仅 DSH」两项，仍建议按文末清单复测 |
+| 运行验证 | ✅ Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ Windows 采样器通过 GitHub Actions `windows-latest` 真机冒烟测试；已收到用户 Windows 真机反馈；完整 DSH 界面未在 Windows 截图验证 |
 
 Windows 版能力说明：整机速度为精确值；「仅 DSH」范围为**近似值**（Windows 普通权限没有逐进程网络字节计数，插件用进程 I/O 读计数估算并夹在整机速率内）；连接行不显示速度。
 
@@ -111,7 +111,7 @@ Windows 版能力说明：整机速度为精确值；「仅 DSH」范围为**近
 ### Windows 版
 
 **适用环境**：Windows 10/11 + Windows PowerShell 5.1 + NetTCPIP 模块（`Get-NetTCPConnection`，Windows 8+）+ DeepSeek Harness Desktop。
-状态：已由用户在 Windows 真机测试并反馈；本版修复了「常驻」与「仅 DSH」两项能力，建议按文末验收清单复测。
+状态：采样器已通过 **GitHub Actions `windows-latest`**（真实 Windows Server + PowerShell 5.1）冒烟测试，并收到用户 Windows 真机反馈；完整 DSH Desktop 界面尚未在 Windows 上截图验证。
 ⚠️ 能力限制：进程树速度为**近似值**，逐连接速度不可用。
 
 **安装要求**
@@ -331,7 +331,7 @@ Host 与采样脚本之间是一个**面向行的 JSON 协议**：脚本每 1 s 
 
 - **AI 生成**：代码与文档未经人工逐行审阅，请自行评估。
 - **Windows 版进程树速度是近似值**：基于进程 I/O 读计数估算（含文件 I/O），且只统计有活跃 TCP 连接的树内进程；`仅 DSH` 的数值可能偏大或偏小，逐连接速度不可用。
-- **Windows 版已由用户在真机测试并反馈**，本版据此修复「常驻」与「仅 DSH」两项；维护环境无法复现 Windows，仍建议按验收清单复测。
+- **Windows 采样器已通过 GitHub Actions windows-latest 冒烟测试**，但完整 DSH Desktop 界面尚未在 Windows 上验证；「仅 DSH」为近似值，建议按验收清单复测。
 - 显示的是**网络接收速度与字节数**，不是单个文件的百分比进度。
 - 连接明细只覆盖 TCP（整机速度包含 UDP/QUIC）。
 - Linux 逐连接速度依赖 `iproute2` 的 `ss`；缺失时退回 `rchar` 近似值。
@@ -352,6 +352,19 @@ Windows 版已由用户在真机测试并反馈，本版修复后建议按下列
    - 整机速度仍为准确值；连接速度为「—」；
 4. 检查任务管理器里 `powershell.exe` 采样进程存在，禁用插件后消失；
 5. 观察 5–10 分钟 CPU 占用；如果「仅 DSH」数值明显不合理（例如远大于整机速度或空闲时抖动），请附截图提 Issue。
+
+## 自动化验证
+
+| 检查 | 环境 | 结果 |
+|---|---|---|
+| 单元测试（4 个用例） | 任意平台 `node --test test/platform.test.mjs` | ✅ 通过 |
+| Windows 采样器冒烟 | GitHub Actions `windows-latest`（真实 Windows Server + PowerShell 5.1） | ✅ 通过（run [`46098942820`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46098942820)） |
+| Linux 实机运行 | Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ 通过（卡片/面板/下载场景截图） |
+| Windows 完整 DSH 界面 | — | ⚠️ 未验证（UI 与 Linux 共用同一套 Client 代码；Windows CI 覆盖采样器与 Host/Node 契约） |
+
+Windows CI 的步骤：打印 PowerShell 版本、网卡与 TCP 连接数 → `node --test test/platform.test.mjs` → `node test/windows-smoke.mjs`（启动真实常驻 PowerShell 采样器，校验 backend 存活、适配器列表、进程树、近似速度字段与历史帧）。
+
+工作流：`.github/workflows/windows-smoke.yml`，每次向 `main` push 自动运行，也可在 Actions 页手动触发（`workflow_dispatch`）。最近一次运行：https://github.com/shiyun1023/dsh-DownloadMonitor/actions/workflows/windows-smoke.yml
 
 ## 隐私与安全
 

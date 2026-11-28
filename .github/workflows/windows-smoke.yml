@@ -5,6 +5,13 @@ name: windows-smoke
 on:
   push:
     branches: [main]
+    paths:
+      - 'index.js'
+      - 'client.js'
+      - 'lib/**'
+      - 'test/**'
+      - 'package.json'
+      - '.github/workflows/windows-smoke.yml'
   workflow_dispatch:
 
 jobs:
