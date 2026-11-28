@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <defs>
+    <linearGradient id="dlmPreviewArea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b7fe0" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#3b7fe0" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="156" cy="152" r="80" fill="#eef4fe"/>
+  <path d="M156 96v50" stroke="#3b7fe0" stroke-width="9" stroke-linecap="round"/>
+  <path d="m134 128 22 22 22-22" stroke="#3b7fe0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M124 190v9a8 8 0 0 0 8 8h48a8 8 0 0 0 8-8v-9" stroke="#8fa6bf" stroke-width="8" stroke-linecap="round"/>
+  <path d="M96 74h18M96 90h13M96 106h8" stroke="#b6c8dc" stroke-width="6" stroke-linecap="round"/>
+
+  <rect x="352" y="42" width="252" height="216" rx="18" fill="#f7f9fd" stroke="#dde6f2" stroke-width="1.5"/>
+  <path d="M368 66h44" stroke="#3b7fe0" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="398" cy="66" r="4" fill="#3b7fe0"/>
+
+  <rect x="368" y="82" width="220" height="6" rx="3" fill="#dfe9f7"/>
+  <rect x="368" y="82" width="132" height="6" rx="3" fill="#3b7fe0"/>
+
+  <path d="M368 174 392 142l20 16 22-30 20 20 18-34 22 22 20-26 24 14 16-22" stroke="#3b7fe0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M368 174 392 142l20 16 22-30 20 20 18-34 22 22 20-26 24 14 16-22V186H368Z" fill="url(#dlmPreviewArea)"/>
+
+  <rect x="368" y="200" width="220" height="14" rx="7" fill="#ffffff" stroke="#e3ebf6" stroke-width="1"/>
+  <rect x="374" y="203" width="56" height="8" rx="4" fill="#c9d9ee"/>
+  <rect x="502" y="201" width="80" height="12" rx="6" fill="#3b7fe0"/>
+
+  <rect x="368" y="222" width="220" height="14" rx="7" fill="#ffffff" stroke="#e3ebf6" stroke-width="1"/>
+  <rect x="374" y="225" width="44" height="8" rx="4" fill="#c9d9ee"/>
+  <rect x="548" y="223" width="34" height="12" rx="6" fill="#5b9be8"/>
+
+  <rect x="368" y="244" width="220" height="14" rx="7" fill="#ffffff" stroke="#e3ebf6" stroke-width="1"/>
+  <rect x="374" y="247" width="66" height="8" rx="4" fill="#c9d9ee"/>
+  <rect x="572" y="245" width="10" height="12" rx="5" fill="#a9c4e6"/>
+
+  <path d="M600 96c10 0 18 8 18 18s-8 18-18 18" stroke="#68c39f" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 7"/>
+</svg>

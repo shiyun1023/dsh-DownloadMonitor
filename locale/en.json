@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Download monitor",
+    "description": "(AI-generated) Live download speed, active connections and received-byte totals for DeepSeek Harness and the whole machine. The Linux/Arch build samples /proc and ss for per-connection speed; the Windows build samples PowerShell for machine speed and connection lists (Windows exposes no unprivileged per-process byte counters). A draggable floating card appears on the right while downloading, and the right sidebar's Download monitor tab keeps the full breakdown and display settings. Sampling is local, read-only, and never starts a download.",
+    "detail": "docs/DETAIL.md"
+  }
+}

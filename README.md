@@ -1,0 +1,299 @@
+# dsh-DownloadMonitor
+
+> [!WARNING]
+> **AI-GENERATED / AI 生成内容**
+> 本仓库的代码、文档、图标与截图素材均由 **AI（DeepSeek Harness 会话中的编码 Agent）生成**，仅经过自动测试与运行时验证，**未经人工逐行审阅**。使用前请自行审查代码、评估风险，并在你的环境中验证行为。本仓库不代表任何官方产品。
+
+DeepSeek Harness（DSH）的下载监控插件：在界面右侧实时显示下载速度、活动连接与累计接收字节。
+
+- 悬浮卡片：有下载时出现在界面右侧，**可拖动、位置自动保存**，空闲自动收起。
+- 右侧边栏「下载监控」标签页：完整明细、逐连接表格、监控范围切换、约 17 项显示设置。
+- Linux/Arch 版：`/proc` + `ss`，提供 **DSH 进程树速度**、逐连接已接收字节与速度；
+- Windows 版：PowerShell `Get-NetAdapterStatistics` + `Get-NetTCPConnection` + CIM，提供 **整机速度与连接列表**（普通权限下 Windows 无法逐进程统计网络字节，见[支持矩阵](#支持平台与能力)）。
+
+| 卡片（下载中） | 侧边栏面板 |
+|---|---|
+| ![floating card](docs/screenshots/card.jpg) | ![right sidebar panel](docs/screenshots/panel.jpg) |
+
+---
+
+## 功能
+
+- **整机下载速度**：所有非虚拟网卡的接收字节增量（含 QUIC/UDP 流量）。
+- **DSH 进程树速度**（Linux）：Electron/Node 主进程及其全部后代，外加 `dsh-subprocess-<host pid>-*.scope` cgroup 中的工具/任务/子智能体进程；排除 DSH 主进程自身的模型流式连接与 loopback。
+- **逐连接明细**：进程名、远端地址、已接收字节、实时速度（Linux 由 `ss` 的 `bytes_received` 计算）。
+- **悬浮卡片**：阈值触发自动出现、可拖动、位置持久化、空闲自动收起，支持常驻显示。
+- **设置**：范围、阈值、弹出/收起延迟、刷新间隔、曲线时长、单位、卡片位置、恢复默认等，保存在浏览器 `localStorage`。
+
+## 支持平台与能力
+
+| 能力 | Linux / Arch | Windows |
+|---|---|---|
+| 整机接收速度 | ✅ `/proc/net/dev` | ✅ `Get-NetAdapterStatistics` |
+| DSH 进程树速度 | ✅ 逐 socket `bytes_received` | ❌ 普通权限下无逐进程网络计数（需 ETW + 管理员） |
+| 逐连接已接收字节 / 速度 | ✅ | ❌（仅连接列表：进程、远端、状态） |
+| 连接列表 | ✅ | ✅ |
+| 悬浮卡片 / 侧边栏面板 / 设置 | ✅ | ✅ |
+| 运行验证 | ✅ Arch Linux + DSH Desktop 0.2.3-alpha.2 | ⚠️ 仅代码与单元测试验证，**未在 Windows 真机运行** |
+
+Windows 版降级行为：主速度使用整机速度；监控范围仅保留「整机」；进程树速度显示「不可用」；连接行不显示速度。这是操作系统能力限制，不是插件故障。
+
+## 安装
+
+要求：DeepSeek Harness Desktop（web profile），Node.js 内置于 DSH，插件无第三方运行时依赖。
+
+1. 打开 DSH 的 **插件（Plugins）** 页面 → **添加插件 / Add plugin** → 选择本地目录（本仓库根目录）。
+2. 或在 DSH profile 的 `cordis.patch.yml` 中插入（安装器会完成这一步，一般无需手写）：
+   ```yaml
+   - insert:
+       - id: download-monitor
+         name: 'dsh-download-monitor'
+   ```
+3. 启用后无需重启：Host 每秒采样并在 `/api/download-monitor/snapshot` 提供快照，Client 卡片与右侧边栏标签自动出现。
+
+> 首次在 Windows 上运行时，插件会向系统临时目录写入一个 `.ps1` 采样脚本并由 `powershell.exe` 常驻执行；插件卸载/禁用时会结束该进程并删除脚本。
+
+## 使用
+
+- 下载开始后，界面右侧出现**悬浮卡片**：抓住标题栏或卡片空白处拖动即可移动，松手保存位置。
+- 点击卡片底部「打开完整面板」或右侧边栏的「下载监控」标签进入完整面板。
+- 设置入口：面板底部「显示设置」，或卡片右上角齿轮；设置实时生效。
+- 恢复卡片位置：设置 → 卡片位置 → 选择「居中」等预设，或点「重置卡片位置」。
+
+## 实现方法
+
+### 总体架构
+
+```
+┌──────────────────────── DSH Host（Node 进程）────────────────────────┐
+│ index.js  ── 平台分发 ──> lib/linux.js   （/proc + ss 采样）          │
+│                     └──> lib/windows.js （PowerShell 子进程采样）     │
+│        │                                                              │
+│        └─ ctx.connection.fetch.register('/api/download-monitor/snapshot')
+│                           │  JSON 快照（1 个/请求，GET/HEAD，需 DSH 会话认证）
+└───────────────────────────┼──────────────────────────────────────────┘
+                            │ 同源 fetch（相对路径 api/download-monitor/snapshot）
+┌───────────────────────────▼──────────────────────────────────────────┐
+│ Client（浏览器 Cordis 插件，client.js）                                │
+│  · shell.overlay            → 悬浮卡片（可拖动、位置持久化）            │
+│  · sidebarRightTabs + slots → 「下载监控」标签页（guide 入口 + 面板）   │
+│  · localStorage             → 显示设置                                │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+数据方向是单向的：Host **只读采样**，Client **只读渲染**；插件不发起下载、不上传任何数据。
+
+### Host 采样
+
+**Linux / Arch（`lib/linux.js`）**
+
+- `/proc/net/dev`：过滤 `lo`、`Meta`、`tun*`、`docker*`、`veth*` 等虚拟接口，累加物理网卡接收字节增量 → 整机速度。
+- `/proc` 进程表（`/proc/<pid>/stat` 的 `ppid`）：从 DSH 桌面根进程（Electron 主进程）做后代遍历；额外用 `/proc/<pid>/cgroup` 中的 `dsh-subprocess-<host pid>-` 标记识别 `systemd-run --scope` 启动的工具/任务/子智能体进程（双 fork 后仍可归属）。
+- `ss -H -tinp`：解析 `ESTAB` 套接字的 `bytes_received`，按套接字做增量 → 逐连接速度；`ss` 缺失时退回 `/proc/<pid>/io` 的 `rchar` 近似值。
+- 排除 loopback；DSH 主进程自身连接标记为 `internal`（默认隐藏，避免把模型流式输出当成下载）。
+- 每 1 s 采样；连接需在最近 2.5 s 内有字节增长才会出现在列表中；速度用指数滑动平均平滑；任务 8 s TTL。
+
+**Windows（`lib/windows.js`）**
+
+- Host 启动一个常驻 `powershell.exe` 子进程，执行内置脚本，每 1 s 输出一行 JSON（JSON Lines）：适配器统计、TCP 连接、每 3 帧附带一次进程表。
+- `Get-NetAdapter | ? Status -eq 'Up'` + `Get-NetAdapterStatistics`：网卡接收字节，Node 侧做 1 s 差分 → 整机速度；过滤 Loopback/VPN/TAP/vEthernet 等避免隧道流量重复计数。
+- `Get-NetTCPConnection -State Established`：连接五元组与 `OwningProcess` → 连接列表。
+- `Get-CimInstance Win32_Process`：`ProcessId/ParentProcessId/Name` → 进程树，识别 DSH 根进程与后代。
+- 由于 Windows 无普通权限的逐进程/逐 socket 字节计数，快照中 `support.tree=false`，连接 `bps=null`；Client 自动降级（见上表）。
+
+### Client
+
+- 通过 `window.__ModuleLoader__.load({ id, factory })` 注册惰性模块；`apply(ctx)` 在浏览器 Cordis 中注册：
+  - `shell.overlay` 槽位 → 悬浮卡片组件（Pointer Events 拖拽、`setPointerCapture`、位置写回设置）。
+  - `ctx.sidebarRightTabs.register` + `sidebar.right.pane.tab` 槽位 → 「下载监控」页面与 guide 入口。
+  - `ctx.locale` → 中英文文案；`localStorage` → 显示设置（key：`dsh.download-monitor.settings.v1`）。
+- 每秒轮询快照；页面不可见时暂停轮询；面板打开时自动隐藏悬浮卡片。
+
+## 协议
+
+### 1. DSH 插件（Bundle）协议
+
+- `package.json` 声明 `dsh.bundle.patch` 指向 `cordis.patch.yml`，安装器把它作为 bundle 插入 profile 的 Loader 层。
+- `cordis.patch.yml` 使用 Loader 的 `insert` 补丁语法插入一行 Host 插件（`id: download-monitor`，`name: dsh-download-monitor`）。
+- `package.json` 的 `dsh.client` 声明 Web 端模块：`platform: "web"`、`immediately: true`、`inject` 列出先激活的 Client 模块；`./client` 导出浏览器模块文件。
+- Host 侧遵循 Cordis 插件协议：`export const inject = ['connection']`、`export function apply(ctx)`，所有注册通过 `ctx.effect` 管理生命周期。
+
+### 2. 快照 HTTP 协议
+
+| 项 | 值 |
+|---|---|
+| 路由 | `GET /api/download-monitor/snapshot`（另支持 `HEAD`） |
+| 注册方式 | `ctx.connection.fetch.register({ path, methods, requestBody: 'buffered', fetch })`（DSH 精确 Fetch 路由协议） |
+| 认证 | 由 DSH Web Server 的 `/api` 共享通道处理：仅已认证的 owner 会会话可访问，非 owner 返回 403 |
+| 缓存 | `cache-control: no-store` |
+| 响应 | `application/json; charset=utf-8`，每次请求返回最新快照 |
+| 副作用 | 无；Host 不因请求而改变采样或发起网络请求 |
+
+快照结构（版本 1）：
+
+```jsonc
+{
+  "ok": true,
+  "version": 1,
+  "now": 1795790000000,
+  "startedAt": 1795780000000,
+  "sampleMs": 1000,
+  "platform": "linux",                 // "linux" | "win32" | "darwin"
+  "support": { "tree": true, "perConnectionBytes": true },
+  // Windows: "platform": "win32", "support": { "tree": false, "perConnectionBytes": false, "reason": "..." }
+  "backend": { "name": "powershell", "ok": true },   // 仅 Windows
+  "ss": { "ok": true, "reason": null },               // 仅 Linux
+  "tree": {
+    "rootPid": 89340, "rootName": "deepseek-harness", "processes": 31,
+    "bps": 1048576, "totalBytes": 123456789,
+    "supported": true, "approx": false
+  },
+  "system": {
+    "bps": 2097152, "totalBytes": 234567890,
+    "interfaces": [{ "name": "wlp49s0f0", "bps": 2097152 }]
+  },
+  "tasks": [{
+    "key": "511109|198.18.0.1:40224|198.18.1.28:443",
+    "pid": 511109, "proc": "curl",
+    "local": "198.18.0.1:40224", "remote": "198.18.1.28:443",
+    "tree": true, "internal": false,
+    "bytes": 51700000, "bps": 10485760, "ageMs": 8000
+  }],
+  "history": { "tree": [0, 524288], "system": [1024, 2097152] },
+  "error": null
+}
+```
+
+字段规则：
+
+- `bps` / `bytes` 在能力不足时为 `null`（目前仅 Windows 的连接行）；`tree.bps` 在 Windows 为 `null`。
+- `internal: true` 表示 DSH 主进程自身的连接（如模型流式输出），Client 默认隐藏。
+- `history` 为最近约 120 个采样点（1 s/点），用于曲线。
+- 未知字段应被忽略（向前兼容）；`version` 变化表示不兼容修改。
+
+### 3. Linux 数据源协议
+
+| 数据源 | 用途 | 关键字段 |
+|---|---|---|
+| `/proc/net/dev` | 整机接收速度 | `rx bytes`（每接口） |
+| `/proc/<pid>/stat` | 进程树 | `comm`、`ppid` |
+| `/proc/<pid>/cgroup` | 识别 DSH 临时 scope | 路径含 `/dsh-subprocess-<host pid>-` |
+| `/proc/<pid>/io` | `ss` 缺失时的近似速度 | `rchar`（字节） |
+| `ss -H -tinp` | 逐连接接收字节 | `ESTAB` 行 + `tcp_info` 的 `bytes_received:N` |
+
+解析约定：
+
+- socket 地址支持 `IPv4:port`、`[IPv6]:port` 与 `iface%` 后缀；
+- 仅统计 `ESTAB`；丢弃 loopback（`127.*`、`::1`、`localhost`）与不可归属（`pid=0`）连接；
+- `bytes_received` 为套接字生命周期累计值，客户端速度取 1 s 差分并做 EWMA（0.55/0.45）。
+
+### 4. Windows 数据源协议（JSON Lines over PowerShell）
+
+Host 与采样脚本之间是一个**面向行的 JSON 协议**：脚本每 1 s 打印一行紧凑 JSON，Node 按 `\n` 切分解析（`parsePowerShellFrame`）。非法行被忽略，脚本异常退出后 3 s 自动重启。
+
+```jsonc
+{ "t": 1795790000000,
+  "adapters": [{ "name": "Ethernet", "description": "Intel ...", "rx": 123456789 }],
+  "conns": [{ "localAddress": "10.0.0.2", "localPort": 50000,
+              "remoteAddress": "203.0.113.5", "remotePort": 443, "pid": 4242 }],
+  "procs": [{ "pid": 4242, "ppid": 100, "name": "curl.exe" }]  // 每 3 帧出现一次
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `t` | Unix 毫秒时间戳（来自 `DateTimeOffset::UtcNow.ToUnixTimeMilliseconds()`），用于差分 |
+| `adapters[].rx` | 网卡累计接收字节；过滤虚拟/VPN 名称后求和与差分 |
+| `conns[]` | `Get-NetTCPConnection -State Established` 的结果 |
+| `procs[]` | `Get-CimInstance Win32_Process` 的结果（每 3 帧一次，节省 CPU） |
+
+安全与生命周期：脚本内容由插件内置（非用户输入），以 `-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File` 启动，`windowsHide` 隐藏窗口；进程随 Host 退出而结束，临时脚本在 `dispose()` 中删除。**未使用**任何需要管理员权限的 ETW/WFP/pktmon 接口。
+
+### 5. Client 扩展协议
+
+| 扩展点 | 用法 |
+|---|---|
+| `window.__ModuleLoader__.load({ id, factory })` | 浏览器模块加载协议，`id` 必须等于包名 |
+| `shell.overlay` 槽位 | 全局悬浮层；条目自行开启 `pointer-events` |
+| `ctx.sidebarRightTabs.register({ id, kind, title, guide })` | 注册右侧边栏标签类型，`guide` 提供启动页入口 |
+| `sidebar.right.pane.tab`（keyed 槽位） | 渲染该标签的页面主体 |
+| `ctx.locale.register(ns, dicts)` + `ctx.locale.bind(ns)` | i18n；内置 `zh` / `en` 字典 |
+| `localStorage` | 显示设置持久化（`dsh.download-monitor.settings.v1`） |
+
+### 6. 开源协议（License）
+
+本项目使用 **MIT License**，详见 [LICENSE](LICENSE)。作为 AI 生成内容，仓库不提供任何明示或默示担保；请在符合你所在组织政策的前提下使用。
+
+## 设置项
+
+| 设置 | 默认 | 说明 |
+|---|---|---|
+| 启用监控 | 开 | 关闭后停止轮询与采样展示 |
+| 下载时自动弹出卡片 | 开 | 超阈值并持续 `showDelay` 后出现 |
+| 常驻显示卡片 | 关 | 空闲时也显示卡片 |
+| 有连接流量时也算活动 | 开 | 除速度阈值外的补充触发条件 |
+| 监控范围 | 两者 | 仅 DSH / 整机 / 两者（Windows 仅整机） |
+| 触发阈值 | 128 KB/s | 卡片弹出阈值 |
+| 弹出延迟 / 收起延迟 | 0.6 s / 2.5 s | 防抖 |
+| 刷新间隔 | 1000 ms | Client 轮询间隔 |
+| 曲线时长 | 60 s | 速度曲线窗口 |
+| 卡片最多连接 | 6 | 卡片中显示的连接行数 |
+| 速度单位 | 自动 | 自动 / MB/s / Mbps |
+| 连接列表 / 曲线 / 整机速度 / 主进程连接 | 开/开/开/关 | 显示开关 |
+| 卡片位置 | 居中 | 右上 / 居中 / 右下 / 自定义（拖动后） |
+
+## 已知限制
+
+- **AI 生成**：代码与文档未经人工逐行审阅，请自行评估。
+- **Windows 版未在真机验证**：仓库只包含代码与单元测试（PowerShell 帧解析、采样器逻辑由合成帧测试）；真实 Windows 环境中的 cmdlet 差异、权限与性能需使用者验证。
+- 显示的是**网络接收速度与字节数**，不是单个文件的百分比进度。
+- 连接明细只覆盖 TCP（整机速度包含 UDP/QUIC）。
+- Linux 逐连接速度依赖 `iproute2` 的 `ss`；缺失时退回 `rchar` 近似值。
+- Windows 逐进程网络字节需要管理员权限的 ETW，插件不请求提权。
+- 虚拟网卡/VPN 流量在「整机」统计中按非虚拟网卡求和，可能存在少量偏差。
+
+## 隐私与安全
+
+- 采样只读取本机内核/系统统计（`/proc`、`ss`、PowerShell cmdlet），**不抓包、不修改网络**。
+- 快照仅通过 DSH 同源 `/api` 路由提供，受 DSH 会话认证保护；插件不向任何第三方服务器发送数据。
+- 设置仅保存在浏览器 `localStorage`。
+- Windows 采样脚本为插件内置内容，写入系统临时目录，卸载时删除。
+
+## 开发与测试
+
+```bash
+# 单元测试（Linux 上可跑；Windows 采样器用合成帧测试）
+node --test test/
+
+# 语法检查
+node --check index.js && node --check client.js
+
+# 在 DSH 中本地安装：插件（Plugins）→ 添加插件 → 选择本目录
+```
+
+环境：DeepSeek Harness Desktop `0.2.3-alpha.2`，Arch Linux（内核 7.3，Node 内置）。Windows 建议 Windows 10/11 + PowerShell 5.1+。
+
+## 目录结构
+
+```
+.
+├── index.js              # Host 入口：平台分发 + 快照路由
+├── client.js             # Client：悬浮卡片、侧边栏面板、设置、i18n
+├── lib/
+│   ├── linux.js          # Linux/Arch 采样器（/proc + ss）
+│   └── windows.js        # Windows 采样器（PowerShell JSON Lines）
+├── cordis.patch.yml      # Bundle 补丁
+├── locale/{zh,en}.json   # 插件管理器元数据
+├── docs/                 # DETAIL 文档、预览图、截图
+├── test/                 # node --test 单元测试
+├── icon.svg
+├── package.json
+├── LICENSE
+└── README.md
+```
+
+## AI 生成声明
+
+- 本仓库全部内容（源码、文档、SVG 图标、README、测试与截图）由 AI 在 DeepSeek Harness 会话中生成，生成模型/宿主信息见提交历史。
+- 生成过程中进行了运行时验证（Arch Linux 实机安装、下载场景截图、单元测试）与一次自评审，但**不构成质量保证**。
+- 若你发现错误或安全问题，欢迎提交 Issue / PR；维护者可能同样由 AI 辅助完成。

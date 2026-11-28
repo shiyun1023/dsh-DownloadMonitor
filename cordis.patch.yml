@@ -1,0 +1,5 @@
+# Bundle patch: inserts the Host sampler row. The Client module is declared by
+# package.json `dsh.client` and registers the card and the sidebar tab type.
+- insert:
+    - id: download-monitor
+      name: 'dsh-download-monitor'
