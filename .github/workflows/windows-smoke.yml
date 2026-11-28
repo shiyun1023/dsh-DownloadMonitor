@@ -1,0 +1,28 @@
+# Real-Windows validation for the Windows sampler.
+# Runs on GitHub's windows-latest image (Windows Server + PowerShell 5.1).
+name: windows-smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: PowerShell environment
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          Get-NetAdapter | Select-Object Name,Status | Format-Table
+          (Get-NetTCPConnection -State Established | Measure-Object).Count
+      - name: Unit tests
+        run: node --test test/
+      - name: Windows sampler smoke test
+        run: node test/windows-smoke.mjs
