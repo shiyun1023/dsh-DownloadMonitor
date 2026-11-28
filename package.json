@@ -36,7 +36,8 @@
   },
   "aiGenerated": true,
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/platform.test.mjs",
+    "smoke:windows": "node test/windows-smoke.mjs"
   },
   "repository": {
     "type": "git",

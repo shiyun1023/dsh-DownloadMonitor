@@ -23,6 +23,6 @@ jobs:
           Get-NetAdapter | Select-Object Name,Status | Format-Table
           (Get-NetTCPConnection -State Established | Measure-Object).Count
       - name: Unit tests
-        run: node --test test/
+        run: node --test test/platform.test.mjs
       - name: Windows sampler smoke test
         run: node test/windows-smoke.mjs

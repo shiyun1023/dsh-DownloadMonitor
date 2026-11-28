@@ -363,8 +363,8 @@ Windows 版已由用户在真机测试并反馈，本版修复后建议按下列
 ## 开发与测试
 
 ```bash
-# 单元测试（Linux 上可跑；Windows 采样器用合成帧测试）
-node --test test/
+# 单元测试（任意平台；Windows 采样器用合成帧测试）
+node --test test/platform.test.mjs
 
 # 语法检查
 node --check index.js && node --check client.js
