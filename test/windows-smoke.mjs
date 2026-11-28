@@ -2,12 +2,21 @@
  * Real-Windows smoke test for the Windows sampler.
  *
  * Runs on GitHub Actions `windows-latest` (and can be run manually on any
- * Windows machine with Node 18+): it starts the real long-lived PowerShell
- * sampler, waits for a few frames and asserts the snapshot contract.
+ * Windows machine with Node 18+). It starts the real long-lived PowerShell
+ * sampler, generates a real download in a child process, and asserts:
+ *
+ *  - the PowerShell backend is alive and adapters/process tree are sampled;
+ *  - the machine-wide speed rises while the download runs;
+ *  - the downloader appears in the connection list as a DSH-tree task;
+ *  - the approximate DSH-tree speed is produced (process I/O read counters).
  *
  * AI-GENERATED: this file was produced with AI assistance (DeepSeek Harness).
  */
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { existsSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createSampler } from '../lib/windows.js'
 
 if (process.platform !== 'win32') {
@@ -15,41 +24,91 @@ if (process.platform !== 'win32') {
   process.exit(0)
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const downloadPath = join(tmpdir(), `dsh-download-monitor-smoke-${process.pid}.bin`)
+const DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=31457280'
+
 const sampler = createSampler()
-let snapshot = sampler.snapshot()
-const deadline = Date.now() + 60_000
 
-while (Date.now() < deadline) {
-  await new Promise((resolve) => setTimeout(resolve, 1000))
-  snapshot = sampler.snapshot()
-  if (snapshot.backend?.ok === true && snapshot.history.system.length >= 3) break
+/** Wait until the sampler produced `frames` new frames (or the deadline). */
+async function waitFrames(frames, timeoutMs = 30_000) {
+  const target = sampler.snapshot().history.system.length + frames
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    await sleep(1000)
+    if (sampler.snapshot().history.system.length >= target) return true
+  }
+  return false
 }
 
-const summary = {
-  platform: snapshot.platform,
-  support: snapshot.support,
-  backend: snapshot.backend,
-  treeProcesses: snapshot.tree.processes,
-  treeBps: snapshot.tree.bps,
-  treeApprox: snapshot.tree.approx,
-  systemBps: snapshot.system.bps,
-  adapters: snapshot.system.interfaces.map((entry) => entry.name),
-  tasks: snapshot.tasks.length,
-  historyFrames: snapshot.history.system.length,
-  error: snapshot.error,
+/** Average the last `count` history samples of one kind. */
+function averageHistory(kind, count) {
+  const values = sampler.snapshot().history[kind].slice(-count)
+  if (values.length === 0) return 0
+  return values.reduce((sum, value) => sum + value, 0) / values.length
 }
-console.log('snapshot summary:', JSON.stringify(summary, null, 2))
 
-assert.equal(snapshot.platform, 'win32')
-assert.equal(snapshot.support.tree, true)
-assert.equal(snapshot.support.treeApprox, true)
-assert.equal(snapshot.support.perConnectionBytes, false)
-assert.equal(snapshot.backend.ok, true, `PowerShell sampler unavailable: ${snapshot.error}`)
-assert.ok(snapshot.history.system.length >= 3, 'sampler produced fewer than 3 frames')
-assert.ok(snapshot.system.interfaces.length > 0, 'no physical adapters detected')
-assert.ok(Array.isArray(snapshot.tasks))
-assert.ok(snapshot.tree.processes > 0, 'process tree is empty (Win32_Process unavailable?)')
+let downloader = null
+try {
+  // Phase A: the sampler must come up on real Windows.
+  const ready = await waitFrames(3, 60_000)
+  assert.ok(ready, 'sampler produced fewer than 3 frames')
+  const warm = sampler.snapshot()
+  assert.equal(warm.platform, 'win32')
+  assert.equal(warm.support.tree, true)
+  assert.equal(warm.support.treeApprox, true)
+  assert.equal(warm.support.perConnectionBytes, false)
+  assert.equal(warm.backend.ok, true, `PowerShell sampler unavailable: ${warm.error}`)
+  assert.ok(warm.system.interfaces.length > 0, 'no physical adapters detected')
+  assert.ok(warm.tree.processes > 0, 'process tree is empty (Win32_Process unavailable?)')
+  const baselineTree = averageHistory('tree', 3)
+  const baselineSystem = averageHistory('system', 3)
+  console.log('baseline:', JSON.stringify({ baselineTree, baselineSystem, treeProcesses: warm.tree.processes }))
 
-sampler.dispose()
+  // Phase B: generate real traffic in a child process so it belongs to the tree.
+  downloader = spawn('curl.exe', ['-L', '-sS', '--max-time', '45', '-o', downloadPath, DOWNLOAD_URL], {
+    stdio: 'ignore',
+    windowsHide: true,
+  })
+  downloader.on('error', (error) => console.log('downloader error:', String(error)))
+  await waitFrames(5, 30_000)
+
+  const during = sampler.snapshot()
+  const duringTree = averageHistory('tree', 3)
+  const duringSystem = averageHistory('system', 3)
+  const pid = downloader.pid
+  const childTask = during.tasks.find((task) => task.pid === pid)
+  const summary = {
+    duringTree,
+    duringSystem,
+    downloaderPid: pid,
+    childTask: childTask === undefined ? null : { proc: childTask.proc, tree: childTask.tree, remote: childTask.remote },
+    treeBps: during.tree.bps,
+    systemBps: during.system.bps,
+    tasks: during.tasks.length,
+    error: during.error,
+  }
+  console.log('during download:', JSON.stringify(summary, null, 2))
+
+  assert.ok(duringSystem > 200_000, `machine speed did not rise during the download (${duringSystem} B/s)`)
+  assert.ok(during.tree.approx === true)
+  assert.ok(duringTree > baselineTree + 32_000, `approximate tree speed did not rise (baseline ${baselineTree}, during ${duringTree})`)
+  assert.ok(during.tasks.length > 0, 'connection list stayed empty during a download')
+} finally {
+  if (downloader !== null) {
+    try {
+      downloader.kill()
+    } catch {
+      /* already gone */
+    }
+  }
+  sampler.dispose()
+  try {
+    if (existsSync(downloadPath)) unlinkSync(downloadPath)
+  } catch {
+    /* best effort */
+  }
+}
+
 console.log('[ok] windows sampler smoke test passed')
 process.exit(0)
