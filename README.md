@@ -1,5 +1,9 @@
 # dsh-DownloadMonitor
 
+[![AI-GENERATED](https://img.shields.io/badge/Project-AI--generated-8b5cf6)](#ai-生成声明) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+仓库：<https://github.com/shiyun1023/dsh-DownloadMonitor>
+
 > [!WARNING]
 > **AI-GENERATED / AI 生成内容**
 > 本仓库的代码、文档、图标与截图素材均由 **AI（DeepSeek Harness 会话中的编码 Agent）生成**，仅经过自动测试与运行时验证，**未经人工逐行审阅**。使用前请自行审查代码、评估风险，并在你的环境中验证行为。本仓库不代表任何官方产品。
@@ -294,6 +298,6 @@ node --check index.js && node --check client.js
 
 ## AI 生成声明
 
-- 本仓库全部内容（源码、文档、SVG 图标、README、测试与截图）由 AI 在 DeepSeek Harness 会话中生成，生成模型/宿主信息见提交历史。
+- 本仓库全部内容（源码、文档、SVG 图标、README、测试与截图）由 AI 在 **DeepSeek Harness** 会话中生成（编码 Agent 模型：`deepseek-flash`），提交历史与提交说明中同样标注了 AI 生成。
 - 生成过程中进行了运行时验证（Arch Linux 实机安装、下载场景截图、单元测试）与一次自评审，但**不构成质量保证**。
 - 若你发现错误或安全问题，欢迎提交 Issue / PR；维护者可能同样由 AI 辅助完成。

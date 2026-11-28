@@ -37,5 +37,13 @@
   "aiGenerated": true,
   "scripts": {
     "test": "node --test test/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shiyun1023/dsh-DownloadMonitor.git"
+  },
+  "homepage": "https://github.com/shiyun1023/dsh-DownloadMonitor#readme",
+  "bugs": {
+    "url": "https://github.com/shiyun1023/dsh-DownloadMonitor/issues"
   }
 }
