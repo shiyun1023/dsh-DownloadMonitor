@@ -15,9 +15,11 @@ DeepSeek Harness（DSH）的下载监控插件：在界面右侧实时显示下�
 - Linux/Arch 版：`/proc` + `ss`，提供 **DSH 进程树速度**、逐连接已接收字节与速度；
 - Windows 版：PowerShell `Get-NetAdapterStatistics` + `Get-NetTCPConnection` + CIM，提供 **整机速度与连接列表**（普通权限下 Windows 无法逐进程统计网络字节，见[支持矩阵](#支持平台与能力)）。
 
-| 卡片（下载中） | 侧边栏面板 |
+> 截图只截取插件自身界面（Linux 版）。Windows 版界面相同，但监控范围仅保留「整机」、连接速度列显示「—」。
+
+| 悬浮卡片（下载中） | 右侧边栏面板 |
 |---|---|
-| ![floating card](docs/screenshots/card.jpg) | ![right sidebar panel](docs/screenshots/panel.jpg) |
+| ![floating card, cropped](docs/screenshots/card.png) | ![right sidebar panel, cropped](docs/screenshots/panel.png) |
 
 ---
 
@@ -57,12 +59,76 @@ Windows 版降级行为：主速度使用整机速度；监控范围仅保留「
 
 > 首次在 Windows 上运行时，插件会向系统临时目录写入一个 `.ps1` 采样脚本并由 `powershell.exe` 常驻执行；插件卸载/禁用时会结束该进程并删除脚本。
 
-## 使用
+## 快速开始（两版通用）
 
-- 下载开始后，界面右侧出现**悬浮卡片**：抓住标题栏或卡片空白处拖动即可移动，松手保存位置。
-- 点击卡片底部「打开完整面板」或右侧边栏的「下载监控」标签进入完整面板。
-- 设置入口：面板底部「显示设置」，或卡片右上角齿轮；设置实时生效。
-- 恢复卡片位置：设置 → 卡片位置 → 选择「居中」等预设，或点「重置卡片位置」。
+1. DSH → 插件（Plugins）→ 添加插件 → 选择本目录，启用；
+2. 开始任意下载，右上/右侧出现悬浮卡片；抓住标题栏或卡片空白处拖动可移动，位置自动保存；
+3. 点卡片底部「打开完整面板」，或右侧边栏的「下载监控」标签进入面板；
+4. 设置：面板底部「显示设置」或卡片右上角齿轮；「卡片位置 → 居中/右上/右下」可复位位置。
+
+各平台的差异见下一节。
+
+## 各版本使用方法与注意事项
+
+### Arch Linux / Linux 版
+
+**适用环境**：Arch Linux（以及任何提供 `/proc` 的 Linux 发行版）+ DeepSeek Harness Desktop（web profile）。
+已在 Arch Linux、DSH Desktop `0.2.3-alpha.2` 下实机验证。
+
+**安装要求**
+
+- 插件本体无第三方依赖，不需要 root/sudo；
+- 逐连接速度依赖 `iproute2` 提供的 `ss`（Arch 默认已安装）；`ss` 缺失时自动退回 `/proc/<pid>/io` 的 `rchar` 近似值（面板会显示「近似值」）；
+- 需要 systemd + cgroup v2（Arch 默认）才能识别脱离进程树的工具/子智能体进程；非 systemd 环境仍可按父进程链归属。
+
+**使用方法**
+
+- **监控范围**：`仅 DSH` 只统计 DSH 进程树（工具、命令行、后台任务、子智能体的下载）；`整机` 统计所有非虚拟网卡；`两者` 同时显示（曲线两条线）。
+- **DSH 进程树** = Electron/Node 主进程的全部后代 + `/proc/<pid>/cgroup` 中带 `dsh-subprocess-<host pid>-` 标记的进程；DSH 主进程自身的模型流式连接默认隐藏（可在设置打开）。
+- 卡片与面板显示：当前速度、曲线、本次累计/用时/平均速度、逐连接进度条与已接收字节。
+- 设置保存在浏览器 `localStorage`（key：`dsh.download-monitor.settings.v1`）。
+
+**注意事项**
+
+- 连接明细只覆盖 **TCP**；QUIC/UDP 流量只体现在「整机」速度里。
+- loopback 连接不计入；TUN/VPN 等虚拟接口被排除出整机统计（避免重复计数，因此代理场景下「整机」更接近物理网卡口径）。
+- 显示的是**网络接收速度与字节数**，不是单个文件的百分比进度。
+- 采样全部为只读操作（`/proc`、`ss`），不抓包、不发包、不需要提权；禁用插件即停止采样。
+- 浅色主题未做截图级验证；清理浏览器数据会重置显示设置。
+
+### Windows 版
+
+**适用环境**：Windows 10/11 + Windows PowerShell 5.1 + NetTCPIP 模块（`Get-NetTCPConnection`，Windows 8+）+ DeepSeek Harness Desktop。
+⚠️ **尚未在 Windows 真机验证**：目前只有单元测试（PowerShell 帧解析、采样逻辑）与代码审查，README 末尾附手动验收清单。
+
+**安装要求**
+
+- 无需管理员权限；
+- 首次启用时，插件把内置采样脚本写入 `%TEMP%\dsh-download-monitor-<pid>.ps1`，并以
+  `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <脚本>` 启动常驻采样进程；
+- 若公司策略/杀毒软件拦截 PowerShell 脚本，卡片会显示「数据不可用」，面板可查看错误信息，需要放行该脚本或 PowerShell；
+- 禁用/卸载插件时会结束采样进程并删除临时脚本。
+
+**使用方法**
+
+- 监控范围自动只剩 **整机**（Windows 无法逐进程统计网络字节，`仅 DSH/两者` 会隐藏）；
+- 卡片与面板的主速度 = **整机网卡接收速度**；
+- 「活动连接」列出进程名、远端地址、本地端口，但**速度列显示「—」**、无逐连接进度条；
+- 其余交互（拖动卡片、面板、设置、位置记忆）与 Linux 版一致。
+
+**注意事项**
+
+- **不提供进程树速度/逐连接速度**：普通权限下 Windows 没有逐进程/逐 socket 字节计数；要拿到这类数据需要 ETW/WFP 等管理员级接口，插件刻意不请求提权。这是系统能力限制，不是 bug。
+- 环回/VPN/TAP/vEthernet 等适配器按名称过滤；VPN 场景下「整机」速度可能只反映物理网卡，存在少量偏差。
+- `Get-NetTCPConnection` 在旧系统或受限策略下可能不可用，此时仅整机速度可用、连接列表为空。
+- PowerShell 每 3 帧（约 3 s）枚举一次全部进程（通常 200–500 个），CPU 占用一般较低但仍建议观察；若异常请提 Issue。
+- 杀毒软件可能对「写临时 .ps1 + 启动 PowerShell」敏感，可先手动审阅 `lib/windows.js` 中的脚本模板。
+
+### 两版共同注意事项
+
+- 本项目为 **AI 生成内容**（见文末声明），未经人工逐行审阅；生产环境使用前请自行审查。
+- 快照只通过 DSH 同源 `/api` 路由暴露，受 DSH 会话认证保护；插件不向外发送任何数据。
+- 插件不发起下载、不修改网络配置、不读取文件内容。
 
 ## 实现方法
 
