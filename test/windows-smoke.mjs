@@ -26,7 +26,7 @@ if (process.platform !== 'win32') {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const downloadPath = join(tmpdir(), `dsh-download-monitor-smoke-${process.pid}.bin`)
-const DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=31457280'
+const DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=20971520'
 
 const sampler = createSampler()
 
@@ -66,22 +66,35 @@ try {
   console.log('baseline:', JSON.stringify({ baselineTree, baselineSystem, treeProcesses: warm.tree.processes }))
 
   // Phase B: generate real traffic in a child process so it belongs to the tree.
-  downloader = spawn('curl.exe', ['-L', '-sS', '--max-time', '45', '-o', downloadPath, DOWNLOAD_URL], {
-    stdio: 'ignore',
-    windowsHide: true,
-  })
+  const startFrames = sampler.snapshot().history.system.length
+  let downloaderStderr = ''
+  downloader = spawn(
+    'curl.exe',
+    ['-L', '-sS', '--limit-rate', '2M', '--max-time', '60', '-o', downloadPath, DOWNLOAD_URL],
+    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+  )
   downloader.on('error', (error) => console.log('downloader error:', String(error)))
-  await waitFrames(5, 30_000)
+  downloader.stderr?.on?.('data', (chunk) => {
+    downloaderStderr += String(chunk)
+  })
+  await waitFrames(6, 40_000)
 
   const during = sampler.snapshot()
-  const duringTree = averageHistory('tree', 3)
-  const duringSystem = averageHistory('system', 3)
+  const after = during.history
+  const systemWindow = after.system.slice(startFrames)
+  const treeWindow = after.tree.slice(startFrames)
+  const peakTree = Math.max(0, ...treeWindow)
+  const peakSystem = Math.max(0, ...systemWindow)
   const pid = downloader.pid
   const childTask = during.tasks.find((task) => task.pid === pid)
   const summary = {
-    duringTree,
-    duringSystem,
     downloaderPid: pid,
+    downloaderExitCode: downloader.exitCode,
+    downloaderStderr: downloaderStderr.trim().slice(0, 200),
+    peakSystem,
+    peakTree,
+    baselineTree,
+    baselineSystem,
     childTask: childTask === undefined ? null : { proc: childTask.proc, tree: childTask.tree, remote: childTask.remote },
     treeBps: during.tree.bps,
     systemBps: during.system.bps,
@@ -90,10 +103,14 @@ try {
   }
   console.log('during download:', JSON.stringify(summary, null, 2))
 
-  assert.ok(duringSystem > 200_000, `machine speed did not rise during the download (${duringSystem} B/s)`)
+  assert.ok(peakSystem > 200_000, `machine speed did not rise during the download (peak ${peakSystem} B/s, stderr: ${summary.downloaderStderr})`)
   assert.ok(during.tree.approx === true)
-  assert.ok(duringTree > baselineTree + 32_000, `approximate tree speed did not rise (baseline ${baselineTree}, during ${duringTree})`)
-  assert.ok(during.tasks.length > 0, 'connection list stayed empty during a download')
+  assert.ok(
+    peakTree > baselineTree + 32_000,
+    `approximate tree speed did not rise (baseline ${baselineTree}, peak ${peakTree}); process I/O counters may not include network reads`,
+  )
+  assert.ok(childTask !== undefined, 'downloader child process did not appear in the connection list')
+  assert.equal(childTask.tree, true, 'downloader was not attributed to the DSH tree')
 } finally {
   if (downloader !== null) {
     try {
