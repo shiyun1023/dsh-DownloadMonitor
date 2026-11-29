@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "DSH 上下行（精简版）",
+    "description": "（AI 生成）只显示 DSH 进程树上行/下行速度的悬浮卡片，无侧边栏、无面板、无设置。"
+  },
+  "detail": {
+    "title": "DSH 上下行（精简版）",
+    "description": "只保留悬浮卡片：显示 DSH 进程树的上行/下行速度。Linux 精确；Windows 为进程 I/O 近似值。"
+  }
+}

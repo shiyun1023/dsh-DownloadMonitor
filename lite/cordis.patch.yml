@@ -1,0 +1,5 @@
+# Bundle patch for the lite client-only monitor. The Client module is declared
+# by package.json `dsh.client` and only registers the floating card.
+- insert:
+    - id: download-monitor-lite
+      name: 'dsh-download-monitor-lite'

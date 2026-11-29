@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "DSH up/down (lite)",
+    "description": "(AI-generated) Floating card with DSH-tree upload/download rates only; no sidebar, panel or settings."
+  },
+  "detail": {
+    "title": "DSH up/down (lite)",
+    "description": "Floating card only: DSH-tree upload/download rates. Linux is exact; Windows is approximate from process I/O counters."
+  }
+}

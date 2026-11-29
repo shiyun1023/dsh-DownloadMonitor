@@ -93,9 +93,34 @@ during download: {
 - `tree.bps` 为 `null`、`peakTree` 为 0，符合 v1.3.0 的诚实声明；
 - `error` 为 `null`，采样器正常退出。
 
+
+## Windows 11 DSH Desktop 界面验证（v2.0.0）
+
+v2.0.0 另外在同一个 Windows 11 虚拟机中安装了 **DeepSeek Harness Desktop 0.2.2-rc.5**，分别安装完整版和精简版插件并验证界面：
+
+- **完整版**（`dsh-download-monitor` v2.0.0）：
+  - Plugins → Add plugin 选择本地目录安装并启用；
+  - 右侧边栏「开始」页出现「Download monitor」入口；
+  - 面板同时显示 **Current download speed / Current upload speed**；
+  - 用 DSH 内置终端执行 `curl -L --limit-rate 2M -o dl.bin http://10.0.2.2:18080/test-download.bin`：
+    - 面板读数：下行 **2.01 MB/s**、上行 0；DSH 进程树近似 ↓2.01 MB/s ↑0；整机 ↓2.15 MB/s ↑3.2 KB/s；
+  - 用 DSH 内置终端执行 `curl --limit-rate 2M -T dl.bin http://10.0.2.2:18081/upload`：
+    - 面板读数：下行 7.94 KB/s、上行 **1.98 MB/s**；DSH 进程树近似 ↓7.94 KB/s ↑1.98 MB/s；整机 ↓89.6 KB/s ↑1.99 MB/s；
+  - 悬浮卡片同样显示 `↓/↑` 两行，图例区分「下行/上行」。
+  - 截图：[`windows-panel-updown.png`](./screenshots/windows-panel-updown.png)
+- **精简版**（`dsh-download-monitor-lite` v2.0.0）：
+  - 只注册悬浮卡片，不注册侧边栏/面板/设置；
+  - 卡片位于右下角，显示 `↓ down` / `↑ up` 两行与 `≈` 近似标记；可拖动并保存位置；
+  - 在 DSH 终端下载时卡片显示 **↓1.94 MB/s ↑0 B/s**。
+  - 截图：[`windows-lite-card.png`](./screenshots/windows-lite-card.png)
+
+> 这些读数来自 Windows 的**进程 I/O 近似**（DSH 终端里的 curl 是 DSH 子进程；读=上行、写=下行）：终端下载/上传文件时与整机速度接近，但纯 socket 流（例如模型 token 流）不会被计入。完整版与精简版共享同一份采样器，这一限制对两者相同。
+
 ## 未覆盖的部分
 
-- **完整 DSH Desktop（Windows）界面**：我没有可用的 Windows 版 DSH Desktop 安装包，因此无法在虚拟机里启动 DSH 并截图验证悬浮卡片/侧边栏；已验证的是 Windows 采样器、Host/Node 契约和单元测试，UI 代码与 Linux 版共用，Linux 侧已实机验证。
+- 本文早期的采样器验证使用 Node 便携版 + 命令行，不涉及 DSH 界面；v2.0.0 已补充 DSH Desktop 界面验证（见上一节）。
+- **Windows 版 DSH 上下行仍是近似值**：见上文限制，纯 socket 流不计入；精确逐进程流量需要管理员级 ETW/WFP，插件不请求提权。
+- 精简版在 Linux 上也只做过程序级验证（与完整版共用采样器和卡片逻辑），Windows 虚拟机已验证卡片；未在 Arch 实机上单独截图精简版。
 - **WinRM 与本机测试辅助配置**只用于这次验证，不属于插件。
 - 虚拟机使用 `LabConfig` 绕过 TPM/安全启动检查，因此不能据此说「Windows 11 在 QEMU 上可直接安装」；它只影响测试环境搭建。
 - 采样器依赖 `Get-NetAdapterStatistics`、`Get-NetTCPConnection`、`Win32_Process`；精简系统/组策略受限环境可能需要复测。

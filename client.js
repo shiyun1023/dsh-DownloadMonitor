@@ -24,8 +24,7 @@ window.__ModuleLoader__.load({
       enabled: true,
       autoShow: true,
       alwaysShow: false,
-      scope: 'both',
-      connectionFilter: 'dsh',
+      scope: 'dsh',
       position: 'center',
       customPosition: null,
       thresholdKBps: 128,
@@ -68,6 +67,15 @@ window.__ModuleLoader__.load({
         'panel.title': '下载监控',
         'panel.subtitle': '按秒采样本机网络接收速度与活动连接，不发起任何下载。',
         'panel.speed': '当前下载速度',
+        'panel.downSpeed': '当前下行速度',
+        'panel.upSpeed': '当前上行速度',
+        'panel.treeDown': 'DSH 下行',
+        'panel.treeUp': 'DSH 上行',
+        'panel.systemDown': '整机下行',
+        'panel.systemUp': '整机上行',
+        'task.speedDownUp': '下行 / 上行',
+        'speed.down': '↓ 下行',
+        'speed.up': '↑ 上行',
         'panel.treeSpeed': 'DSH 进程树',
         'panel.systemSpeed': '整机网卡',
         'panel.episodeTotal': '本次累计',
@@ -90,9 +98,6 @@ window.__ModuleLoader__.load({
         'scope.both': '两者',
         'panel.systemTotal': '整机累计接收',
         'settings.scope': '监控范围',
-        'settings.connectionFilter': '连接过滤',
-        'filter.dsh': '仅 DSH 连接',
-        'filter.all': '全部连接',
         'task.process': '进程',
         'task.remote': '远端',
         'task.speed': '速度',
@@ -104,12 +109,12 @@ window.__ModuleLoader__.load({
         'panel.approx': '（近似值）',
         'panel.treeUnsupported': '不可用',
         'panel.windowsNote':
-          'Windows 普通权限没有逐进程网络字节计数，因此不提供 DSH 进程树速度与逐连接速度；「整机」速度是准确的。活动连接可切换为「仅 DSH 连接」或「全部连接」。',
+          'Windows 的「仅 DSH」为近似值：取 DSH 进程树的进程 I/O 计数（下载落盘计为下行、上传读取计为上行，含磁盘 I/O），纯 socket 流式流量不计入；「整机」速度精确。',
         'panel.resetConfirm': '再点一次确认恢复默认',
         'panel.downloading': '下载中',
         'panel.idle': '空闲',
         'panel.guide.title': '下载监控',
-        'panel.guide.description': '查看 DSH 与整机实时下载速度和活动连接',
+        'panel.guide.description': '查看 DSH 进程树的下载/上传速度与活动连接',
         'settings.enabled': '启用监控',
         'settings.autoShow': '下载时自动弹出卡片',
         'settings.alwaysShow': '常驻显示卡片',
@@ -163,6 +168,15 @@ window.__ModuleLoader__.load({
         'panel.subtitle':
           'Samples local receive speed and active connections every second; it never starts a download.',
         'panel.speed': 'Current download speed',
+        'panel.downSpeed': 'Current download speed',
+        'panel.upSpeed': 'Current upload speed',
+        'panel.treeDown': 'DSH download',
+        'panel.treeUp': 'DSH upload',
+        'panel.systemDown': 'Machine download',
+        'panel.systemUp': 'Machine upload',
+        'task.speedDownUp': 'Download / upload',
+        'speed.down': '↓ down',
+        'speed.up': '↑ up',
         'panel.treeSpeed': 'DSH process tree',
         'panel.systemSpeed': 'Physical interfaces',
         'panel.episodeTotal': 'This download',
@@ -187,9 +201,6 @@ window.__ModuleLoader__.load({
         'scope.both': 'Both',
         'panel.systemTotal': 'Machine received',
         'settings.scope': 'Scope',
-        'settings.connectionFilter': 'Connection filter',
-        'filter.dsh': 'DSH connections only',
-        'filter.all': 'All connections',
         'task.process': 'Process',
         'task.remote': 'Remote',
         'task.speed': 'Speed',
@@ -201,12 +212,12 @@ window.__ModuleLoader__.load({
         'panel.approx': ' (approximate)',
         'panel.treeUnsupported': 'Unavailable',
         'panel.windowsNote':
-          'Windows exposes no unprivileged per-process network byte counters, so neither DSH tree speed nor per-connection speed is available; the machine-wide speed is accurate. The connection list can be filtered to DSH connections only.',
+          'The DSH scope on Windows is approximate: it uses the tree processes\' I/O counters (writes count as download, reads as upload, disk I/O included); pure socket streaming is not counted. The machine-wide speed is exact.',
         'panel.resetConfirm': 'Click again to restore defaults',
         'panel.downloading': 'Downloading',
         'panel.idle': 'Idle',
         'panel.guide.title': 'Download monitor',
-        'panel.guide.description': 'Live DSH and whole-machine download speed',
+        'panel.guide.description': 'Live DSH tree download/upload speed and connections',
         'settings.enabled': 'Enable monitoring',
         'settings.autoShow': 'Show the card automatically while downloading',
         'settings.alwaysShow': 'Keep the card visible',
@@ -251,7 +262,14 @@ window.__ModuleLoader__.load({
         if (raw === null) return { ...DEFAULTS }
         const parsed = JSON.parse(raw)
         if (parsed === null || typeof parsed !== 'object') return { ...DEFAULTS }
-        return { ...DEFAULTS, ...parsed }
+        const migrated = { ...DEFAULTS, ...parsed }
+        // v1.4.0 dropped the connection filter and made "DSH only" the default;
+        // settings written by older builds still carry the filter key.
+        if ('connectionFilter' in migrated) {
+          delete migrated.connectionFilter
+          migrated.scope = 'dsh'
+        }
+        return migrated
       } catch {
         return { ...DEFAULTS }
       }
@@ -284,13 +302,28 @@ window.__ModuleLoader__.load({
       return `${formatNumber(value)} ${units[index]}`
     }
 
+    // Auto unit sticks across decimals: MB/s is kept until the value really
+    // drops below 0.7 MB/s, instead of flapping MB/s <-> KB/s at the boundary.
+    let autoSpeedUnit = 'KB'
+    function autoUnitFor(bps) {
+      const MIB = 1024 * 1024
+      if (bps >= MIB * 1.25) autoSpeedUnit = 'MB'
+      else if (bps < MIB * 0.7) autoSpeedUnit = bps < 768 ? 'B' : 'KB'
+      return autoSpeedUnit
+    }
+
     function formatSpeed(bps, units) {
       if (bps === null || bps === undefined) return '—'
-      if (!Number.isFinite(bps) || bps <= 0) return units === 'mbps' ? '0 Mbps' : '0 B/s'
+      if (!Number.isFinite(bps) || bps <= 0) {
+        if (units === 'mbps') return '0 Mbps'
+        if (units === 'mbs') return '0 MB/s'
+        return '0 ' + autoSpeedUnit + '/s'
+      }
       if (units === 'mbps') return `${formatNumber((bps * 8) / 1e6)} Mbps`
       if (units === 'mbs') return `${formatNumber(bps / 1e6)} MB/s`
-      if (bps >= 1024 * 1024) return `${formatNumber(bps / (1024 * 1024))} MB/s`
-      if (bps >= 1024) return `${formatNumber(bps / 1024)} KB/s`
+      const unit = autoUnitFor(bps)
+      if (unit === 'MB') return `${formatNumber(bps / (1024 * 1024))} MB/s`
+      if (unit === 'KB') return `${formatNumber(bps / 1024)} KB/s`
       return `${formatNumber(bps)} B/s`
     }
 
@@ -310,12 +343,23 @@ window.__ModuleLoader__.load({
       return treeSupported(snapshot) ? scope : 'system'
     }
 
-    function speedOf(snapshot, scope) {
-      if (snapshot === null) return 0
+    function rateOf(snapshot, scope) {
+      if (snapshot === null) return { down: 0, up: 0 }
       const resolved = effectiveScope(snapshot, scope)
-      if (resolved === 'system') return snapshot.system.bps
-      if (resolved === 'both') return Math.max(snapshot.tree.bps ?? 0, snapshot.system.bps)
-      return snapshot.tree.bps ?? 0
+      const treeDown = snapshot.tree?.downBps ?? snapshot.tree?.bps ?? 0
+      const treeUp = snapshot.tree?.upBps ?? 0
+      const systemDown = snapshot.system?.downBps ?? snapshot.system?.bps ?? 0
+      const systemUp = snapshot.system?.upBps ?? 0
+      if (resolved === 'system') return { down: systemDown, up: systemUp }
+      if (resolved === 'both') {
+        return { down: Math.max(treeDown, systemDown), up: Math.max(treeUp, systemUp) }
+      }
+      return { down: treeDown, up: treeUp }
+    }
+
+    function speedOf(snapshot, scope) {
+      const rate = rateOf(snapshot, scope)
+      return rate.down + rate.up
     }
 
     function tasksOf(snapshot, scope, settings) {
@@ -349,6 +393,7 @@ window.__ModuleLoader__.load({
         lastActive: 0,
         episodeBytes: 0,
         episodeStartedAt: 0,
+        displaySpeed: 0,
         panelAvailable: false,
       }
       const listeners = new Set()
@@ -380,6 +425,12 @@ window.__ModuleLoader__.load({
 
         const current = state.settings
         const activeSpeed = speedOf(snapshot, current.scope)
+        const previousShown = state.displaySpeed ?? 0
+        const eased =
+          activeSpeed > 0
+            ? previousShown + (activeSpeed - previousShown) * 0.55
+            : previousShown * 0.45
+        const displaySpeed = eased < 64 ? 0 : eased
         const scopeTasks = tasksOf(snapshot, current.scope, current)
         const taskActive = scopeTasks.some(
           (task) => task.bps >= Math.max(8192, current.thresholdKBps * 512),
@@ -425,6 +476,7 @@ window.__ModuleLoader__.load({
           episodeBytes,
           episodeStartedAt,
           activeSpeed,
+          displaySpeed,
         })
       }
 
@@ -545,6 +597,10 @@ window.__ModuleLoader__.load({
 .dlm-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-brand-primary);flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent)}
 .dlm-dot[data-idle]{background:var(--dsw-alias-state-idle-primary);box-shadow:none}
 .dlm-speed{font-variant-numeric:tabular-nums;font-weight:650;font-size:17px;letter-spacing:-.01em;color:var(--dsw-alias-brand-primary);white-space:nowrap}
+.dlm-speed-pair{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.dlm-speed[data-dir=up]{color:var(--dsw-alias-state-success-primary)}
+.dlm-hero-pair{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap}
+.dlm-stat dd .dlm-sub{font-size:11px}
 .dlm-sub{font-size:11.5px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dlm-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;white-space:nowrap}
 .dlm-icon{border:0;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}
@@ -580,6 +636,7 @@ window.__ModuleLoader__.load({
 .dlm-hero-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
 .dlm-hero-label{font-size:11.5px;color:var(--dsw-alias-label-secondary)}
 .dlm-hero-speed{font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--dsw-alias-brand-primary);line-height:1.1}
+.dlm-hero-speed[data-dir=up]{color:var(--dsw-alias-state-success-primary)}
 .dlm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .dlm-stat{border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .dlm-stat dt{font-size:11px;color:var(--dsw-alias-label-secondary)}
@@ -772,7 +829,15 @@ window.__ModuleLoader__.load({
             remoteLabel(task.remote),
             localPort === '' ? '' : ` · :${localPort}`,
           ),
-          h('span', { className: 'dlm-task-speed' }, formatSpeed(task.bps, task.units)),
+          h(
+            'span',
+            { className: 'dlm-task-speed' },
+            `↓ ${formatSpeed(task.bps, task.units)}${
+              task.upBps !== undefined && task.upBps !== null
+                ? ` ↑ ${formatSpeed(task.upBps, task.units)}`
+                : ''
+            }`,
+          ),
         ),
         hasSpeed || hasBytes
           ? h(
@@ -789,7 +854,11 @@ window.__ModuleLoader__.load({
                 ? h(
                     'span',
                     { className: 'dlm-sub' },
-                    `${t('task.downloaded')} ${formatBytes(task.bytes)}`,
+                    `↓ ${formatBytes(task.bytes)}${
+                      task.upBytes !== undefined && task.upBytes !== null
+                        ? ` · ↑ ${formatBytes(task.upBytes)}`
+                        : ''
+                    }`,
                   )
                 : null,
             )
@@ -945,21 +1014,6 @@ window.__ModuleLoader__.load({
                   label: t(scene.labelKey),
                 })),
                 onChange: (value) => update({ scope: value }),
-              }),
-            )
-          : null,
-        !scopeSupported
-          ? h(
-              Field,
-              { label: t('settings.connectionFilter') },
-              h(Segmented, {
-                label: t('settings.connectionFilter'),
-                value: settings.connectionFilter === 'all' ? 'all' : 'dsh',
-                options: [
-                  { value: 'dsh', label: t('filter.dsh') },
-                  { value: 'all', label: t('filter.all') },
-                ],
-                onChange: (value) => update({ connectionFilter: value }),
               }),
             )
           : null,
@@ -1233,17 +1287,21 @@ window.__ModuleLoader__.load({
       if (state.visible !== true || (state.panelOpen === true && settings.alwaysShow !== true)) return null
       const snapshot = state.snapshot
       const supported = treeSupported(snapshot)
-      const taskScope = supported ? settings.scope : settings.connectionFilter === 'all' ? 'system' : 'dsh'
-      const speed = speedOf(snapshot, settings.scope)
-      const treeSpeed = snapshot === null ? null : snapshot.tree.bps
-      const systemSpeed = snapshot === null ? 0 : snapshot.system.bps
+      const taskScope = supported ? settings.scope : 'dsh'
+      const speed =
+        state.displaySpeed > 0 ? state.displaySpeed : speedOf(snapshot, settings.scope)
+      const rates = rateOf(snapshot, settings.scope)
+      const treeRates = rateOf(snapshot, 'dsh')
+      const systemRates = rateOf(snapshot, 'system')
       const tasks = tasksOf(snapshot, taskScope, settings)
         .slice(0, settings.maxTasks)
         .map((task) => ({ ...task, units: settings.units }))
-      const maxBps = Math.max(1, ...tasks.map((task) => task.bps ?? 0))
+      const maxBps = Math.max(1, ...tasks.map((task) => Math.max(task.bps ?? 0, task.upBps ?? 0)))
       const historyLength = Math.max(10, settings.historySeconds)
       const treeHistory = (snapshot?.history?.tree ?? []).slice(-historyLength)
+      const treeHistoryUp = (snapshot?.history?.treeUp ?? []).slice(-historyLength)
       const systemHistory = (snapshot?.history?.system ?? []).slice(-historyLength)
+      const systemHistoryUp = (snapshot?.history?.systemUp ?? []).slice(-historyLength)
       const episodeDuration =
         state.episodeStartedAt === 0 ? 0 : Math.max(0, Date.now() - state.episodeStartedAt)
       const average = episodeDuration > 0 ? (state.episodeBytes / episodeDuration) * 1000 : 0
@@ -1335,21 +1393,30 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0 } },
                   h(
-                    'span',
-                    { className: 'dlm-speed' },
-                    hasData ? formatSpeed(speed, settings.units) : '—',
+                    'div',
+                    { className: 'dlm-speed-pair' },
+                    h(
+                      'span',
+                      { className: 'dlm-speed' },
+                      hasData ? formatSpeed(rates.down, settings.units) : '—',
+                    ),
+                    h(
+                      'span',
+                      { className: 'dlm-speed', 'data-dir': 'up' },
+                      hasData ? `↑ ${formatSpeed(rates.up, settings.units)}` : '',
+                    ),
                   ),
                   h(
                     'span',
                     { className: 'dlm-sub' },
                     hasData
                       ? supported
-                        ? `${t('card.tree')}${snapshot?.tree?.approx ? t('panel.approx') : ''} ${formatSpeed(treeSpeed, settings.units)}${
+                        ? `${t('card.tree')}${snapshot?.tree?.approx ? t('panel.approx') : ''} ↓ ${formatSpeed(treeRates.down, settings.units)} ↑ ${formatSpeed(treeRates.up, settings.units)}${
                             settings.showSystemSpeed
-                              ? ` · ${t('card.system')} ${formatSpeed(systemSpeed, settings.units)}`
+                              ? ` · ${t('card.system')} ↓ ${formatSpeed(systemRates.down, settings.units)} ↑ ${formatSpeed(systemRates.up, settings.units)}`
                               : ''
                           }`
-                        : `${t('card.system')} ${formatSpeed(systemSpeed, settings.units)}`
+                        : `${t('card.system')} ↓ ${formatSpeed(systemRates.down, settings.units)} ↑ ${formatSpeed(systemRates.up, settings.units)}`
                       : t('card.connecting'),
                   ),
                 ),
@@ -1372,19 +1439,17 @@ window.__ModuleLoader__.load({
                       height: 40,
                       colorA: 'var(--dsw-alias-brand-primary)',
                       colorB: 'var(--dsw-alias-state-success-primary)',
-                      showSecond: supported && settings.showSystemSpeed,
-                      secondValues: systemHistory,
+                      showSecond: true,
+                      secondValues: supported ? treeHistoryUp : systemHistoryUp,
                     }),
-                    supported && settings.showSystemSpeed
-                      ? h(
-                          'div',
-                          { className: 'dlm-legend' },
-                          h('i', { className: 'dlm-legend-dot', 'data-tone': 'dsh' }),
-                          h('span', null, t('card.tree')),
-                          h('i', { className: 'dlm-legend-dot', 'data-tone': 'system' }),
-                          h('span', null, t('card.system')),
-                        )
-                      : null,
+                    h(
+                      'div',
+                      { className: 'dlm-legend' },
+                      h('i', { className: 'dlm-legend-dot', 'data-tone': 'dsh' }),
+                      h('span', null, t('speed.down')),
+                      h('i', { className: 'dlm-legend-dot', 'data-tone': 'system' }),
+                      h('span', null, t('speed.up')),
+                    ),
                   )
                 : null,
               h(
@@ -1466,13 +1531,19 @@ window.__ModuleLoader__.load({
       const snapshot = state.snapshot
       const settings = state.settings
       const supported = treeSupported(snapshot)
-      const taskScope = supported ? settings.scope : settings.connectionFilter === 'all' ? 'system' : 'dsh'
-      const speed = speedOf(snapshot, settings.scope)
+      const taskScope = supported ? settings.scope : 'dsh'
+      const speed =
+        state.displaySpeed > 0 ? state.displaySpeed : speedOf(snapshot, settings.scope)
+      const rates = rateOf(snapshot, settings.scope)
+      const treeRates = rateOf(snapshot, 'dsh')
+      const systemRates = rateOf(snapshot, 'system')
       const tasks = tasksOf(snapshot, taskScope, settings).slice(0, 40)
-      const maxBps = Math.max(1, ...tasks.map((task) => task.bps))
+      const maxBps = Math.max(1, ...tasks.map((task) => Math.max(task.bps ?? 0, task.upBps ?? 0)))
       const historyLength = Math.max(10, settings.historySeconds)
       const treeHistory = (snapshot?.history?.tree ?? []).slice(-historyLength)
+      const treeHistoryUp = (snapshot?.history?.treeUp ?? []).slice(-historyLength)
       const systemHistory = (snapshot?.history?.system ?? []).slice(-historyLength)
+      const systemHistoryUp = (snapshot?.history?.systemUp ?? []).slice(-historyLength)
       const episodeDuration =
         state.episodeStartedAt === 0 ? 0 : Math.max(0, Date.now() - state.episodeStartedAt)
       const average = episodeDuration > 0 ? (state.episodeBytes / episodeDuration) * 1000 : 0
@@ -1527,12 +1598,26 @@ window.__ModuleLoader__.load({
             { className: 'dlm-hero-top' },
             h(
               'div',
-              { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-              h('span', { className: 'dlm-hero-label' }, t('panel.speed')),
+              { className: 'dlm-hero-pair' },
               h(
-                'span',
-                { className: 'dlm-hero-speed' },
-                snapshot === null ? '—' : formatSpeed(speed, settings.units),
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+                h('span', { className: 'dlm-hero-label' }, t('panel.downSpeed')),
+                h(
+                  'span',
+                  { className: 'dlm-hero-speed' },
+                  snapshot === null ? '—' : formatSpeed(rates.down, settings.units),
+                ),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
+                h('span', { className: 'dlm-hero-label' }, t('panel.upSpeed')),
+                h(
+                  'span',
+                  { className: 'dlm-hero-speed', 'data-dir': 'up' },
+                  snapshot === null ? '—' : formatSpeed(rates.up, settings.units),
+                ),
               ),
             ),
             h(
@@ -1551,27 +1636,25 @@ window.__ModuleLoader__.load({
                 height: 56,
                 colorA: 'var(--dsw-alias-brand-primary)',
                 colorB: 'var(--dsw-alias-state-success-primary)',
-                showSecond: supported,
-                secondValues: systemHistory,
+                showSecond: true,
+                secondValues: supported ? treeHistoryUp : systemHistoryUp,
               })
             : null,
           settings.showSparkline
             ? h(
                 'div',
                 { className: 'dlm-legend' },
-                supported
-                  ? h(
-                      'span',
-                      null,
-                      h('i', { className: 'dlm-legend-dot', 'data-tone': 'dsh' }),
-                      h('span', null, `${t('card.tree')}${snapshot !== null && snapshot.tree?.approx ? t('panel.approx') : ''}`),
-                    )
-                  : null,
+                h(
+                  'span',
+                  null,
+                  h('i', { className: 'dlm-legend-dot', 'data-tone': 'dsh' }),
+                  h('span', null, t('speed.down')),
+                ),
                 h(
                   'span',
                   null,
                   h('i', { className: 'dlm-legend-dot', 'data-tone': 'system' }),
-                  h('span', null, t('card.system')),
+                  h('span', null, t('speed.up')),
                 ),
               )
             : null,
@@ -1619,15 +1702,23 @@ window.__ModuleLoader__.load({
             h(
               'dt',
               null,
-              `${t('panel.treeSpeed')}${snapshot?.tree?.approx ? t('panel.approx') : ''}`,
+              `${t('panel.treeDown')} / ${t('panel.treeUp')}${snapshot?.tree?.approx ? t('panel.approx') : ''}`,
             ),
-            h('dd', null, formatSpeed(snapshot?.tree?.bps ?? 0, settings.units)),
+            h(
+              'dd',
+              null,
+              `↓ ${formatSpeed(treeRates.down, settings.units)} · ↑ ${formatSpeed(treeRates.up, settings.units)}`,
+            ),
           ),
           h(
             'div',
             { className: 'dlm-stat' },
-            h('dt', null, t('panel.systemSpeed')),
-            h('dd', null, formatSpeed(snapshot?.system?.bps ?? 0, settings.units)),
+            h('dt', null, `${t('panel.systemDown')} / ${t('panel.systemUp')}`),
+            h(
+              'dd',
+              null,
+              `↓ ${formatSpeed(systemRates.down, settings.units)} · ↑ ${formatSpeed(systemRates.up, settings.units)}`,
+            ),
           ),
           h(
             'div',
@@ -1658,17 +1749,6 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'dlm-card-section' },
           h('p', { className: 'dlm-section-title' }, t('panel.tasks')),
-          !supported
-            ? h(Segmented, {
-                label: t('settings.connectionFilter'),
-                value: settings.connectionFilter === 'all' ? 'all' : 'dsh',
-                options: [
-                  { value: 'dsh', label: t('filter.dsh') },
-                  { value: 'all', label: t('filter.all') },
-                ],
-                onChange: (value) => store.updateSettings({ connectionFilter: value }),
-              })
-            : null,
           tasks.length === 0
             ? h('p', { className: 'dlm-section-note' }, t('panel.noTasks'))
             : h(
@@ -1679,7 +1759,7 @@ window.__ModuleLoader__.load({
                   { className: 'dlm-table-row dlm-table-head' },
                   h('span', null, t('task.process')),
                   h('span', null, t('task.remote')),
-                  h('span', { className: 'dlm-num' }, t('task.speed')),
+                  h('span', { className: 'dlm-num' }, t('task.speedDownUp')),
                 ),
                 tasks.map((task) =>
                   h(
@@ -1694,12 +1774,24 @@ window.__ModuleLoader__.load({
                     h(
                       'span',
                       { className: 'dlm-cell-cut dlm-sub' },
-                      `${task.remote}${localPortOf(task.local) === '' ? '' : ` · :${localPortOf(task.local)}`} · ${formatBytes(task.bytes)}`,
+                      `${task.remote}${localPortOf(task.local) === '' ? '' : ` · :${localPortOf(task.local)}`} · ↓ ${formatBytes(task.bytes)}${
+                        task.upBytes !== undefined && task.upBytes !== null
+                          ? ` ↑ ${formatBytes(task.upBytes)}`
+                          : ''
+                      }`,
                     ),
                     h(
                       'span',
                       { className: 'dlm-num' },
-                      h('span', { className: 'dlm-task-speed' }, formatSpeed(task.bps, settings.units)),
+                      h(
+                        'span',
+                        { className: 'dlm-task-speed' },
+                        `↓ ${formatSpeed(task.bps, settings.units)}${
+                          task.upBps !== undefined && task.upBps !== null
+                            ? ` ↑ ${formatSpeed(task.upBps, settings.units)}`
+                            : ''
+                        }`,
+                      ),
                     ),
                   ),
                 ),

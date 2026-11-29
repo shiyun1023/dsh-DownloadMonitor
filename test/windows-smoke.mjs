@@ -14,7 +14,8 @@
  */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, unlinkSync } from 'node:fs'
+import { existsSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSampler } from '../lib/windows.js'
@@ -26,6 +27,7 @@ if (process.platform !== 'win32') {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const downloadPath = join(tmpdir(), `dsh-download-monitor-smoke-${process.pid}.bin`)
+const uploadPath = join(tmpdir(), `dsh-download-monitor-upload-${process.pid}.bin`)
 const DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=20971520'
 
 const sampler = createSampler()
@@ -49,15 +51,17 @@ function averageHistory(kind, count) {
 }
 
 let downloader = null
+let uploader = null
+let uploadServer = null
 try {
   // Phase A: the sampler must come up on real Windows.
   const ready = await waitFrames(3, 60_000)
   assert.ok(ready, 'sampler produced fewer than 3 frames')
   const warm = sampler.snapshot()
   assert.equal(warm.platform, 'win32')
-  assert.equal(warm.support.tree, false)
+  assert.equal(warm.support.tree, true)
   assert.equal(warm.support.perConnectionBytes, false)
-  assert.equal(warm.tree.bps, null)
+  assert.equal(typeof warm.tree.bps, 'number')
   assert.equal(warm.backend.ok, true, `PowerShell sampler unavailable: ${warm.error}`)
   assert.ok(warm.system.interfaces.length > 0, 'no physical adapters detected')
   assert.ok(warm.tree.processes > 0, 'process tree is empty (Win32_Process unavailable?)')
@@ -104,14 +108,52 @@ try {
   console.log('during download:', JSON.stringify(summary, null, 2))
 
   assert.ok(peakSystem > 200_000, `machine speed did not rise during the download (peak ${peakSystem} B/s, stderr: ${summary.downloaderStderr})`)
-  assert.equal(during.tree.bps, null, 'Windows must not report a tree speed')
-  assert.equal(during.tree.approx, false)
+  assert.equal(typeof during.tree.bps, 'number', 'Windows must report an approximate tree speed')
+  assert.equal(during.tree.approx, true)
   assert.ok(
-    peakTree === 0,
-    `tree history must stay flat without per-process byte counters (got ${peakTree})`,
+    peakTree > 0,
+    `tree history must follow the download through process I/O counters (got ${peakTree})`,
   )
   assert.ok(childTask !== undefined, 'downloader child process did not appear in the connection list')
   assert.equal(childTask.tree, true, 'downloader was not attributed to the DSH tree')
+
+  // Phase C: upload direction. Loopback keeps it out of the adapter totals, but
+  // curl still reads the uploaded file, which the tree I/O approximation maps
+  // to upload-side traffic.
+  writeFileSync(uploadPath, Buffer.alloc(8 * 1024 * 1024, 0x61))
+  uploadServer = createServer((request, response) => {
+    request.resume()
+    request.on('end', () => {
+      response.statusCode = 200
+      response.end('ok')
+    })
+  })
+  await new Promise((resolve) => uploadServer.listen(0, '127.0.0.1', resolve))
+  const uploadPort = uploadServer.address().port
+  const upStart = sampler.snapshot().history.treeUp.length
+  uploader = spawn(
+    'curl.exe',
+    ['-sS', '--limit-rate', '1M', '--max-time', '30', '-T', uploadPath, `http://127.0.0.1:${uploadPort}/upload`],
+    { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+  )
+  await waitFrames(6, 40_000)
+  const uploadSnap = sampler.snapshot()
+  const peakTreeUp = Math.max(0, ...uploadSnap.history.treeUp.slice(upStart))
+  console.log(
+    'during upload:',
+    JSON.stringify(
+      {
+        peakTreeUp,
+        treeUpBps: uploadSnap.tree.upBps,
+        treeDownBps: uploadSnap.tree.downBps,
+        error: uploadSnap.error,
+      },
+      null,
+      2,
+    ),
+  )
+  assert.ok(peakTreeUp > 0, `tree upload history stayed flat (peak ${peakTreeUp} B/s)`)
+  assert.equal(typeof uploadSnap.tree.downBps, 'number')
 } finally {
   if (downloader !== null) {
     try {
@@ -120,11 +162,23 @@ try {
       /* already gone */
     }
   }
+  if (uploader !== null) {
+    try {
+      uploader.kill()
+    } catch {
+      /* already gone */
+    }
+  }
+  if (uploadServer !== null) {
+    uploadServer.close()
+  }
   sampler.dispose()
-  try {
-    if (existsSync(downloadPath)) unlinkSync(downloadPath)
-  } catch {
-    /* best effort */
+  for (const path of [downloadPath, uploadPath]) {
+    try {
+      if (existsSync(path)) unlinkSync(path)
+    } catch {
+      /* best effort */
+    }
   }
 }
 

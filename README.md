@@ -8,7 +8,18 @@
 > **AI-GENERATED / AI 生成内容**
 > 本仓库的代码、文档、图标与截图素材均由 **AI（DeepSeek Harness 会话中的编码 Agent）生成**，仅经过自动测试与运行时验证，**未经人工逐行审阅**。使用前请自行审查代码、评估风险，并在你的环境中验证行为。本仓库不代表任何官方产品。
 
-DeepSeek Harness（DSH）的下载监控插件：在界面右侧实时显示下载速度、活动连接与累计接收字节。
+DeepSeek Harness（DSH）的下载/上传监控插件：在悬浮卡片与右侧边栏中**分别显示下行、上行速度**，以及活动连接与累计字节。
+
+## 四个发布版本（v2.0.0）
+
+| 版本 | 目标系统 | 内容 |
+|---|---|---|
+| **Arch Linux 完整版** | Linux / Arch | 悬浮卡片 + 右侧面板 + 设置；精确的整机/DSH 上下行、逐连接上下行 |
+| **Windows 11 完整版** | Windows 11 | 悬浮卡片 + 右侧面板 + 设置；精确整机上下行、近似 DSH 进程树上下行、连接列表 |
+| **Arch Linux 精简版** | Linux / Arch | 只保留悬浮卡片，只显示 DSH 进程树下行/上行；无侧边栏、无面板、无设置 |
+| **Windows 11 精简版** | Windows 11 | 只保留悬浮卡片，只显示 DSH 进程树下行/上行（近似值，卡片带 `≈`） |
+
+四个版本的发布包见 [GitHub Releases](https://github.com/shiyun1023/dsh-DownloadMonitor/releases)。
 
 - 悬浮卡片：有下载时出现在界面右侧，**可拖动、位置自动保存**，空闲自动收起。
 - 右侧边栏「下载监控」标签页：完整明细、逐连接表格、监控范围切换、约 17 项显示设置。
@@ -25,10 +36,10 @@ DeepSeek Harness（DSH）的下载监控插件：在界面右侧实时显示下�
 
 ## 功能
 
-- **整机下载速度**：所有非虚拟网卡的接收字节增量（含 QUIC/UDP 流量）。
-- **DSH 进程树速度**（Linux）：覆盖 Electron/Node 主进程及其全部后代，外加 `dsh-subprocess-<host pid>-*.scope` cgroup 中的工具/任务/子智能体进程；排除 DSH 主进程自身的模型流式连接与 loopback。Windows 普通权限无逐进程网络计数，不提供该速度（见矩阵）。
-- **连接过滤**：Windows 上可切换「仅 DSH 连接 / 全部连接」，只列出 DSH 进程树的连接；Linux 由监控范围控制。
-- **逐连接明细**：进程名、远端地址、已接收字节、实时速度（Linux 由 `ss` 的 `bytes_received` 计算）。
+- **整机上下行**：所有非虚拟网卡的接收/发送字节增量（含 QUIC/UDP 流量），分别显示。
+- **DSH 进程树上下行**：Linux 精确（下行 `bytes_received`、上行 `bytes_acked`，覆盖 Electron/Node 主进程全部后代与 `dsh-subprocess-<host pid>-*.scope` cgroup 进程）；Windows 为**近似值**（进程 I/O 读=上行、写=下行，见矩阵）。
+- **监控范围**：`仅 DSH`（默认）/ `整机` / `两者`；连接列表随范围过滤，Windows 的 `仅 DSH` 速度标注「近似值」。
+- **逐连接明细**：进程名、远端地址、已接收/已发送字节与上下行速度（Linux 由 `ss` 的 `bytes_received` / `bytes_acked` 计算）。
 - **悬浮卡片**：阈值触发自动出现、可拖动、位置持久化、空闲自动收起，支持常驻显示。
 - **设置**：范围、阈值、弹出/收起延迟、刷新间隔、曲线时长、单位、卡片位置、恢复默认等，保存在浏览器 `localStorage`。
 
@@ -36,14 +47,14 @@ DeepSeek Harness（DSH）的下载监控插件：在界面右侧实时显示下�
 
 | 能力 | Linux / Arch | Windows |
 |---|---|---|
-| 整机接收速度 | ✅ `/proc/net/dev` | ✅ `Get-NetAdapterStatistics` |
-| DSH 进程树速度 | ✅ 逐 socket `bytes_received` | ❌ 普通权限无逐进程网络字节计数（需管理员级 ETW） |
-| 逐连接已接收字节 / 速度 | ✅ | ❌（仅连接列表：进程、远端、状态） |
-| 连接列表 / 过滤 | ✅ | ✅（可切换「仅 DSH 连接 / 全部连接」） |
+| 整机下行 / 上行 | ✅ `/proc/net/dev` rx/tx | ✅ `Get-NetAdapterStatistics` ReceivedBytes/SentBytes |
+| DSH 进程树下行 / 上行 | ✅ 逐 socket `bytes_received` / `bytes_acked` | ⚠️ 近似：进程 I/O 读=上行、写=下行（含磁盘 I/O） |
+| 逐连接上下行字节 / 速度 | ✅ | ❌（仅连接列表：进程、远端、状态） |
+| 连接列表 | ✅ | ✅（随监控范围过滤） |
 | 悬浮卡片 / 侧边栏面板 / 设置 | ✅ | ✅ |
-| 运行验证 | ✅ Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ Windows 采样器通过 GitHub Actions `windows-latest` 真机冒烟测试；已收到用户 Windows 真机反馈；完整 DSH 界面未在 Windows 截图验证 |
+| 运行验证 | ✅ Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ Windows 11 DSH Desktop 0.2.2-rc.5 真机虚拟机验证（完整版 + 精简版卡片、下载/上传、面板、设置）；采样器另有 GitHub Actions `windows-latest` 冒烟测试 |
 
-Windows 版能力说明：整机速度为精确值；普通权限下 Windows 没有逐进程/逐 socket 网络字节计数，因此不提供 DSH 进程树速度与逐连接速度；连接列表可按「仅 DSH 连接 / 全部连接」过滤（默认仅 DSH）。这是操作系统限制，不是插件故障。
+Windows 版能力说明：整机速度精确；普通权限下没有逐 socket 字节计数，因此 `仅 DSH` 速度取自 DSH 进程树的进程 I/O 读写计数——下载落盘计入下行、上传读取计入上行，含磁盘 I/O，纯 socket 流式（模型 token）不计入，UI 标注「近似值」。逐连接速度仍不可用。这是操作系统限制，不是插件故障。
 
 ## 安装
 
@@ -111,9 +122,9 @@ Windows 版能力说明：整机速度为精确值；普通权限下 Windows 没
 
 ### Windows 版
 
-**适用环境**：Windows 10/11 + Windows PowerShell 5.1 + NetTCPIP 模块（`Get-NetTCPConnection`，Windows 8+）+ DeepSeek Harness Desktop。
-状态：采样器已通过 **GitHub Actions `windows-latest`**（真实 Windows Server + PowerShell 5.1）冒烟测试（含真实下载流量），并收到用户 Windows 真机反馈；**v1.3.1 已在本机 QEMU/KVM 的真实 Windows 11 Enterprise LTSC 2024 虚拟机中运行单元测试与采样器冒烟测试（见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md)）**。完整 DSH Desktop 界面仍未在 Windows 上截图验证（没有 Windows 版 DSH 安装包）。
-⚠️ 能力限制：没有 DSH 进程树速度与逐连接速度；整机速度准确，连接列表可过滤为「仅 DSH 连接」。
+**适用环境**：Windows 10/11 + Windows PowerShell 5.1 + DeepSeek Harness Desktop。`NetTCPIP`（`Get-NetTCPConnection`）与 `NetAdapter` 模块为可选：缺失或调用失败时自动回退到内置 .NET 网卡计数与 `netstat -ano` 连接枚举（v1.3.2 本地加固）。
+状态：**v2.0.0 已在真实 Windows 11 Enterprise LTSC 2024 虚拟机中安装 DSH Desktop 0.2.2-rc.5 并验证**：完整版悬浮卡片/面板/设置、上下行显示、DSH 终端下载与上传均正常；精简版卡片也已在同一虚拟机验证。采样器另通过 GitHub Actions `windows-latest` 冒烟测试（含下载 + 上传两个方向）。详见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md)。
+⚠️ 能力限制：`仅 DSH` 上下行速度为进程 I/O 近似值（见上），逐连接速度不可用；整机上下行速度准确。
 
 **安装要求**
 
@@ -125,8 +136,8 @@ Windows 版能力说明：整机速度为精确值；普通权限下 Windows 没
 
 **使用方法**
 
-- 监控范围只有 **整机**（机器精确速度）；没有「仅 DSH 速度」可选项；
-- 「显示设置 → 连接过滤」可选 **仅 DSH 连接（默认）** 或 **全部连接**：只列出 DSH 进程树内的连接，或列出所有非 loopback 连接；
+- 监控范围可选 **仅 DSH（默认）** / **整机** / **两者**；`仅 DSH` 为进程 I/O 近似值，默认只显示 DSH 进程树的连接；
+- 连接列表随监控范围过滤（`整机` 时显示所有非 loopback 连接）；旧的「连接过滤」开关已移除；
 - 「活动连接」列出进程名、远端地址、本地端口，但**速度列显示「—」**、无逐连接进度条；
 - 卡片「常驻显示卡片」开启后，即使下载结束或右侧面板打开，卡片也会保持显示，刷新后仍保持；
 - 其余交互（拖动卡片、面板、设置、位置记忆）与 Linux 版一致。
@@ -137,7 +148,7 @@ Windows 版能力说明：整机速度为精确值；普通权限下 Windows 没
 - 曾尝试用 `Win32_Process.ReadTransferCount`（进程 I/O 读计数）估算 DSH 速度，但 GitHub Actions 实测显示该计数严重低估网络（链路峰值 11.8 MB/s 时估算仅 0.17 MB/s），v1.3.0 已撤回，避免误导。
 - 连接过滤只影响列表展示，不改变整机速度的统计口径。
 - 环回/VPN/TAP/vEthernet 等适配器按名称过滤；VPN 场景下「整机」速度可能只反映物理网卡，存在少量偏差。
-- `Get-NetTCPConnection` 在旧系统或受限策略下可能不可用，此时仅整机速度可用、连接列表为空。
+- `Get-NetTCPConnection` 在旧系统或受限策略下可能不可用，此时自动改用 `netstat -ano` 解析连接（v1.3.2 本地加固）；两者都不可用时连接列表为空、整机速度仍可用。
 - PowerShell 每 3 帧（约 3 s）枚举一次全部进程（通常 200–500 个），CPU 占用一般较低但仍建议观察；若异常请提 Issue。
 - 杀毒软件可能对「写临时 .ps1 + 启动 PowerShell」敏感，可先手动审阅 `lib/windows.js` 中的脚本模板。
 
@@ -346,16 +357,11 @@ Host 与采样脚本之间是一个**面向行的 JSON 协议**：脚本每 1 s 
 Windows 版已由用户在真机测试并反馈，本版修复后建议按下列步骤复测：
 
 1. 在 DSH Desktop（Windows）安装/更新本插件并启用，右侧边栏「开始」页出现「下载监控」入口；
-2. 打开面板，开启「常驻显示卡片」，确认：
-   - 下载结束后卡片**不消失**；
-   - 右侧边栏面板打开时卡片**仍显示**；
-   - 刷新页面/重开面板后卡片**仍然常驻**；
-3. 开始任意下载，确认：
-   - 「整机」速度随下载上升；
-   - 「连接过滤」默认「仅 DSH 连接」时，列表出现 DSH 进程树内的下载连接；切到「全部连接」后出现其他进程的连接；
-   - 连接速度列显示「—」（符合 Windows 限制）；
-4. 检查任务管理器里 `powershell.exe` 采样进程存在，禁用插件后消失；
-5. 观察 5–10 分钟 CPU 占用；如连接过滤未按预期工作，请附截图提 Issue。
+2. 用 DSH 终端执行 `curl -L --limit-rate 2M -o dl.bin <url>`，确认面板与卡片分别显示 **当前下行 / 当前上行**；
+3. 用 DSH 终端执行 `curl --limit-rate 2M -T dl.bin <upload-url>`，确认上行数值上升、下行回落；
+4. 检查「DSH 进程树（近似）」上下行与「整机」上下行同时出现，且连接列表可切换范围；
+5. 安装精简版时只应出现右下角悬浮卡片（DSH 上下行），不应出现侧边栏标签页或面板；
+6. 检查任务管理器里 `powershell.exe` 采样进程存在，禁用插件后消失。
 
 ## 自动化验证
 
@@ -363,7 +369,8 @@ Windows 版已由用户在真机测试并反馈，本版修复后建议按下列
 |---|---|---|
 | 单元测试（4 个用例） | 任意平台 `node --test test/platform.test.mjs` | ✅ 通过 |
 | Windows 采样器冒烟 | GitHub Actions `windows-latest`（真实 Windows Server + PowerShell 5.1） | ✅ 通过（基础 run [`46098942820`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46098942820)、真实下载 run [`46099279801`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099279801)、v1.3.0 run [`46099605494`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099605494)） |
-| Windows 11 桌面 VM | 本机 QEMU/KVM + Windows 11 Enterprise LTSC 2024（26100.1742）+ Node 22.14 | ✅ 单元测试 4/4、采样器冒烟通过（整机峰值 2.2–3.5 MB/s，`curl.exe` 归属 DSH 进程树，进程树速度 `null`）；详见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md) |
+| Windows 11 桌面 VM（采样器） | 本机 QEMU/KVM + Windows 11 Enterprise LTSC 2024（26100.1742）+ Node 22.14 | ✅ 单元测试 7/7、下载+上传冒烟通过（下载峰值 3.37 MB/s、DSH 近似 2.07 MB/s；上传 DSH 近似 1.02 MB/s） |
+| Windows 11 DSH Desktop（完整版 + 精简版） | 同一 VM + DSH Desktop 0.2.2-rc.5 | ✅ 完整版：DSH 终端下载 2.01 MB/s（↑0）、上传 1.98 MB/s（↓7.94 KB/s）分别在面板/卡片显示；精简版卡片显示 ↓/↑ 且可拖动；见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md) |
 | Linux 实机运行 | Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ 通过（卡片/面板/下载场景截图） |
 | Windows 完整 DSH 界面 | — | ⚠️ 未验证（UI 与 Linux 共用同一套 Client 代码；Windows CI 覆盖采样器与 Host/Node 契约） |
 
@@ -381,6 +388,23 @@ Windows 11 桌面虚拟机的验证环境、安装注意事项、完整命令与
 - 快照仅通过 DSH 同源 `/api` 路由提供，受 DSH 会话认证保护；插件不向任何第三方服务器发送数据。
 - 设置仅保存在浏览器 `localStorage`。
 - Windows 采样脚本为插件内置内容，写入系统临时目录，卸载时删除。
+
+## 本地加固（v1.3.2 – v1.4.0，未上游）
+
+本目录在 upstream v1.3.1 基础上做了本地加固，只改 `lib/windows.js`、`test/platform.test.mjs` 与版本号：
+
+- **自愈**：PowerShell 采样进程崩溃、退出或 15 s 不出帧时，自动结束并按 3/6/12/24 s 退避重启，卡片不再永久停在「数据不可用」；
+- **降级路径**：`NetAdapter` / `NetTCPIP` 模块缺失或调用失败时，网卡计数回退 `.NET NetworkInterface`（IPv4+IPv6 求和），连接枚举回退 `netstat -ano`；
+- **分区容错**：单段采样异常只写进帧的 `err` 字段（快照 `error`），不再中断 JSON 流；
+- **网卡过滤**：同时按名称与描述过滤 TUN/Wintun/WireGuard/Hyper-V 等虚拟网卡，代理 TUN 不再被重复计入「整机」；
+- **临时脚本清理**：启动时清掉崩溃宿主留下的 `dsh-download-monitor-<pid>.ps1`（宿主进程已不存在且文件超过 30 s）；
+- 新增 3 个单元测试（网卡过滤、隧道网卡与 err 帧、陈旧脚本清理）。
+
+### v1.4.0 本地改动
+
+- **监控范围恢复「仅 DSH」并设为默认**：Windows 用 DSH 进程树的进程 I/O 读写计数近似（下载落盘→下行、上传读取→上行），快照新增 `tree.upBps` / `tree.downBps`，UI 标注「近似值」；
+- **移除「连接过滤」**：连接列表直接跟随监控范围（`仅 DSH` 只列树内连接）；
+- **修掉速度单位抖动**：显示速度做指数平滑，自动单位加滞回（MB/s 保持到 <0.7 MB/s 才回落 KB/s），不再出现 MB/s 与 B/s 反复横跳。
 
 ## 开发与测试
 
