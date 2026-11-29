@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
         down: '↓ 下行',
         up: '↑ 上行',
         unavailable: '数据不可用',
+        approxHint: 'Windows：进程磁盘 I/O 近似值；真实网速请看完整版的「整机」范围。',
       },
       en: {
         meta: {
@@ -37,6 +38,7 @@ window.__ModuleLoader__.load({
         down: '↓ down',
         up: '↑ up',
         unavailable: 'No data',
+        approxHint: 'Windows: approximate from process disk I/O; use the full bundle\'s machine scope for real network speed.',
       },
     }
 
@@ -169,7 +171,9 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dlm-lite-dot' }),
           h('span', null, t('title')),
           h('span', { className: 'dlm-lite-grow', style: { flex: 1 } }),
-          approx ? h('span', { className: 'dlm-lite-label' }, '≈') : null,
+          approx
+            ? h('span', { className: 'dlm-lite-label', title: t('approxHint') }, '≈')
+            : null,
         ),
         h(
           'div',

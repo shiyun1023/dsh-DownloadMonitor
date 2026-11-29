@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { existsSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -142,6 +142,14 @@ test('Windows sampler reports machine speed, approximate tree speed and connecti
   assert.ok(hostTask !== undefined)
   assert.equal(hostTask.internal, true)
   sampler.dispose()
+})
+
+test('lite samplers stay byte-identical to the full-bundle samplers', () => {
+  for (const name of ['linux.js', 'windows.js']) {
+    const full = readFileSync(new URL(`../lib/${name}`, import.meta.url), 'utf8')
+    const lite = readFileSync(new URL(`../lite/lib/${name}`, import.meta.url), 'utf8')
+    assert.equal(lite, full, `lite/lib/${name} drifted from lib/${name}`)
+  }
 })
 
 test('Linux sampler exposes the platform metadata and a numeric snapshot', () => {

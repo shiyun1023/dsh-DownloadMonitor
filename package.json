@@ -1,8 +1,8 @@
 {
   "name": "dsh-download-monitor",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
-  "description": "(AI-generated) DSH download/upload monitor: exact machine and DSH-tree up/down rates on Linux/Arch, approximate DSH-tree up/down plus exact machine rates on Windows 11, floating card + right-sidebar panel; also shipped as a card-only lite variant per OS.",
+  "description": "(AI-generated) DSH download/upload monitor: exact up/down on Linux/Arch; exact machine up/down and approximate DSH-tree up/down on Windows 11; full card+panel and card-only lite variants.",
   "type": "module",
   "exports": {
     ".": "./index.js",

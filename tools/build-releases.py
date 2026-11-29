@@ -50,7 +50,9 @@ def stage_lite(target: str) -> Path:
     out.mkdir(parents=True)
     for name in COMMON:
         shutil.copy2(LITE / name, out / name)
-    shutil.copytree(LITE / 'lib', out / 'lib')
+    # Always package the canonical samplers from the full bundle so the lite
+    # release cannot drift from the tested Windows/Linux implementation.
+    shutil.copytree(ROOT / 'lib', out / 'lib')
     shutil.copytree(LITE / 'locale', out / 'locale')
     trim_index(out, target)
     (out / 'TARGET.txt').write_text(

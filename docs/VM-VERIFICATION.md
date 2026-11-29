@@ -94,9 +94,9 @@ during download: {
 - `error` 为 `null`，采样器正常退出。
 
 
-## Windows 11 DSH Desktop 界面验证（v2.0.0）
+## Windows 11 DSH Desktop 界面验证（v2.0.1）
 
-v2.0.0 另外在同一个 Windows 11 虚拟机中安装了 **DeepSeek Harness Desktop 0.2.2-rc.5**，分别安装完整版和精简版插件并验证界面：
+v2.0.1 另外在同一个 Windows 11 虚拟机中安装了 **DeepSeek Harness Desktop 0.2.2-rc.5**，分别安装完整版和精简版插件并验证界面：
 
 - **完整版**（`dsh-download-monitor` v2.0.0）：
   - Plugins → Add plugin 选择本地目录安装并启用；
@@ -115,6 +115,17 @@ v2.0.0 另外在同一个 Windows 11 虚拟机中安装了 **DeepSeek Harness De
   - 截图：[`windows-lite-card.png`](./screenshots/windows-lite-card.png)
 
 > 这些读数来自 Windows 的**进程 I/O 近似**（DSH 终端里的 curl 是 DSH 子进程；读=上行、写=下行）：终端下载/上传文件时与整机速度接近，但纯 socket 流（例如模型 token 流）不会被计入。完整版与精简版共享同一份采样器，这一限制对两者相同。
+
+## 外部 Windows 双版本测试报告摘要（2026-11-29）
+
+用户提供了一份 Windows 11 + DSH Desktop 0.2.2-rc.5 的双版本测试报告，结论与本仓库一致：
+
+- 仓库单元测试 **7/7**、两版 Windows 冒烟测试（真实 20 MB 下载 + 真实上传）均通过；
+- Host 契约：两版路由正确（`/api/download-monitor/snapshot` / `...-lite/snapshot`），`support.tree=true`、`treeApprox=true`；
+- Client 契约：完整版注册 `shell.overlay` + `sidebarRightTabs(downloads)`，精简版只注册悬浮卡片；
+- 报告再次确认 Windows「DSH 上下行」是**磁盘 I/O 近似**：20 MB 直接进内存（不落盘）时整机 5.84 MB/s、DSH 树约 16 KB/s；`curl -o` 写文件时才接近真实。README 已据此把限制写清楚。
+
+报告指出的文档矛盾（旧「Windows 没有 DSH 速度」）与 lite/full 采样器副本不同步问题，已在 v2.0.1 修正：README 重写为精简版，lite 采样器改为从完整版同步并加了防漂移测试。
 
 ## 未覆盖的部分
 

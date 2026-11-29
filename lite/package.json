@@ -1,8 +1,8 @@
 {
   "name": "dsh-download-monitor-lite",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
-  "description": "(AI-generated) Lite DSH download monitor: one floating card with DSH-tree upload/download rates only (no sidebar, no panel, no settings).",
+  "description": "(AI-generated) Lite DSH monitor: one floating card with DSH-tree upload/download rates only; no sidebar, panel or settings.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -27,7 +27,9 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-locale"]
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
     }
   },
   "aiGenerated": true,
