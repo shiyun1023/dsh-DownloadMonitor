@@ -112,7 +112,7 @@ Windows 版能力说明：整机速度为精确值；普通权限下 Windows 没
 ### Windows 版
 
 **适用环境**：Windows 10/11 + Windows PowerShell 5.1 + NetTCPIP 模块（`Get-NetTCPConnection`，Windows 8+）+ DeepSeek Harness Desktop。
-状态：采样器已通过 **GitHub Actions `windows-latest`**（真实 Windows Server + PowerShell 5.1）冒烟测试（含真实下载流量），并收到用户 Windows 真机反馈；完整 DSH Desktop 界面尚未在 Windows 上截图验证。
+状态：采样器已通过 **GitHub Actions `windows-latest`**（真实 Windows Server + PowerShell 5.1）冒烟测试（含真实下载流量），并收到用户 Windows 真机反馈；**v1.3.1 已在本机 QEMU/KVM 的真实 Windows 11 Enterprise LTSC 2024 虚拟机中运行单元测试与采样器冒烟测试（见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md)）**。完整 DSH Desktop 界面仍未在 Windows 上截图验证（没有 Windows 版 DSH 安装包）。
 ⚠️ 能力限制：没有 DSH 进程树速度与逐连接速度；整机速度准确，连接列表可过滤为「仅 DSH 连接」。
 
 **安装要求**
@@ -363,6 +363,7 @@ Windows 版已由用户在真机测试并反馈，本版修复后建议按下列
 |---|---|---|
 | 单元测试（4 个用例） | 任意平台 `node --test test/platform.test.mjs` | ✅ 通过 |
 | Windows 采样器冒烟 | GitHub Actions `windows-latest`（真实 Windows Server + PowerShell 5.1） | ✅ 通过（基础 run [`46098942820`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46098942820)、真实下载 run [`46099279801`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099279801)、v1.3.0 run [`46099605494`](https://github.com/shiyun1023/dsh-DownloadMonitor/actions/runs/46099605494)） |
+| Windows 11 桌面 VM | 本机 QEMU/KVM + Windows 11 Enterprise LTSC 2024（26100.1742）+ Node 22.14 | ✅ 单元测试 4/4、采样器冒烟通过（整机峰值 2.2–3.5 MB/s，`curl.exe` 归属 DSH 进程树，进程树速度 `null`）；详见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md) |
 | Linux 实机运行 | Arch Linux + DSH Desktop 0.2.3-alpha.2 | ✅ 通过（卡片/面板/下载场景截图） |
 | Windows 完整 DSH 界面 | — | ⚠️ 未验证（UI 与 Linux 共用同一套 Client 代码；Windows CI 覆盖采样器与 Host/Node 契约） |
 
@@ -371,6 +372,8 @@ Windows CI 的步骤：打印 PowerShell 版本、网卡与 TCP 连接数 → `n
 > CI 还顺带验证并否决了「进程 I/O 读计数近似 DSH 速度」的方案：真实链路峰值 11.8 MB/s 时估算仅 0.17 MB/s，因此 v1.3.0 撤回该近似值，改为「整机速度 + DSH 连接过滤」。
 
 工作流：`.github/workflows/windows-smoke.yml`，每次向 `main` push 自动运行，也可在 Actions 页手动触发（`workflow_dispatch`）。最近一次运行：https://github.com/shiyun1023/dsh-DownloadMonitor/actions/workflows/windows-smoke.yml
+
+Windows 11 桌面虚拟机的验证环境、安装注意事项、完整命令与原始输出见 [`docs/VM-VERIFICATION.md`](./docs/VM-VERIFICATION.md)（原始冒烟日志：[`docs/windows-vm-smoke.log`](./docs/windows-vm-smoke.log)）。
 
 ## 隐私与安全
 
