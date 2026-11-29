@@ -16,6 +16,21 @@ VER = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
 LITE = ROOT / 'lite'
 COMMON = ['package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'LICENSE']
 
+def trim_index(out: Path, target: str) -> None:
+    """Keep only the sampler for the target OS in the shipped index.js/lib."""
+    index = out / 'index.js'
+    source = index.read_text(encoding='utf-8')
+    if target == 'arch':
+        source = source.replace("import { createSampler as createWindowsSampler } from './lib/windows.js'\n", '')
+        source = source.replace("  if (process.platform === 'win32') return createWindowsSampler()\n", '')
+        (out / 'lib' / 'windows.js').unlink(missing_ok=True)
+    else:
+        source = source.replace("import { createSampler as createLinuxSampler } from './lib/linux.js'\n", '')
+        source = source.replace("  if (process.platform === 'linux') return createLinuxSampler()\n", '')
+        (out / 'lib' / 'linux.js').unlink(missing_ok=True)
+    index.write_text(source, encoding='utf-8')
+
+
 def stage_full(target: str) -> Path:
     out = DIST / f'full-{target}'
     if out.exists(): shutil.rmtree(out)
@@ -24,6 +39,7 @@ def stage_full(target: str) -> Path:
         shutil.copy2(ROOT / name, out / name)
     shutil.copytree(ROOT / 'lib', out / 'lib')
     shutil.copytree(ROOT / 'locale', out / 'locale')
+    trim_index(out, target)
     (out / 'TARGET.txt').write_text(
         f'Target OS: {target}\nVariant: full\nVersion: {VER}\nAI-GENERATED bundle.\n', encoding='utf-8')
     return out
@@ -36,6 +52,7 @@ def stage_lite(target: str) -> Path:
         shutil.copy2(LITE / name, out / name)
     shutil.copytree(LITE / 'lib', out / 'lib')
     shutil.copytree(LITE / 'locale', out / 'locale')
+    trim_index(out, target)
     (out / 'TARGET.txt').write_text(
         f'Target OS: {target}\nVariant: lite (floating card only)\nVersion: {VER}\nAI-GENERATED bundle.\n', encoding='utf-8')
     return out

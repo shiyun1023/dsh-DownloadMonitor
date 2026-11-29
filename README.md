@@ -14,10 +14,10 @@ DeepSeek Harness（DSH）的下载/上传监控插件：在悬浮卡片与右侧
 
 | 版本 | 目标系统 | 内容 |
 |---|---|---|
-| **Arch Linux 完整版** | Linux / Arch | 悬浮卡片 + 右侧面板 + 设置；精确的整机/DSH 上下行、逐连接上下行 |
-| **Windows 11 完整版** | Windows 11 | 悬浮卡片 + 右侧面板 + 设置；精确整机上下行、近似 DSH 进程树上下行、连接列表 |
-| **Arch Linux 精简版** | Linux / Arch | 只保留悬浮卡片，只显示 DSH 进程树下行/上行；无侧边栏、无面板、无设置 |
-| **Windows 11 精简版** | Windows 11 | 只保留悬浮卡片，只显示 DSH 进程树下行/上行（近似值，卡片带 `≈`） |
+| **[Arch Linux 完整版](https://github.com/shiyun1023/dsh-DownloadMonitor/releases/tag/v2.0.0-arch-full)** | Linux / Arch | 悬浮卡片 + 右侧面板 + 设置；精确的整机/DSH 上下行、逐连接上下行 |
+| **[Windows 11 完整版](https://github.com/shiyun1023/dsh-DownloadMonitor/releases/tag/v2.0.0-windows-full)** | Windows 11 | 悬浮卡片 + 右侧面板 + 设置；精确整机上下行、近似 DSH 进程树上下行、连接列表 |
+| **[Arch Linux 精简版](https://github.com/shiyun1023/dsh-DownloadMonitor/releases/tag/v2.0.0-arch-lite)** | Linux / Arch | 只保留悬浮卡片，只显示 DSH 进程树下行/上行；无侧边栏、无面板、无设置 |
+| **[Windows 11 精简版](https://github.com/shiyun1023/dsh-DownloadMonitor/releases/tag/v2.0.0-windows-lite)** | Windows 11 | 只保留悬浮卡片，只显示 DSH 进程树下行/上行（近似值，卡片带 `≈`） |
 
 四个版本的发布包见 [GitHub Releases](https://github.com/shiyun1023/dsh-DownloadMonitor/releases)。
 
