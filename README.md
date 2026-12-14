@@ -6,7 +6,7 @@ DeepSeek Harness（DSH）的下载/上传监控插件：**分别显示下行和�
 
 > [!WARNING]
 > **AI-GENERATED / AI 生成内容**
-> 本仓库代码、文档与图标均由 AI 在 DeepSeek Harness 会话中生成，仅经过自动测试与实机验证，**未经人工逐行审阅**。使用前请自行审查；本仓库不代表任何官方产品。
+> 本仓库代码、文档与图标均由 AI 在 DeepSeek Harness 会话中生成
 
 ## 四个发布版本（v2.0.1）
 
